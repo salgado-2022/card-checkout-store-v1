@@ -134,63 +134,63 @@ Rules that apply to every task:
     - Agents do none of this: no commit, push, terraform or AWS credentials.
 
 - [ ] 2. Branch `feat/web-checkout-flow`: modal, summary, pay, polling and status
-  - [ ] 2.1 Implement card validators (Luhn, brand, mask)
+  - [x] 2.1 Implement card validators (Luhn, brand, mask)
     - Create `luhn.ts` (`passesLuhn`), `card-brand.ts` (`detectBrand`: VISA 13/16/19 digits starting with 4; MasterCard 16 digits with prefix 51 to 55 or 2221 to 2720; otherwise `null`), and `card-mask.ts` (groups of 4 while typing, `VISA •••• 4242` masked display).
     - Write example tests: `4242 4242 4242 4242` VISA, `5555 5555 5555 4444` MasterCard, AMEX-style `37…` rejected, one-digit Luhn mutation rejected.
     - _Requirements: 6.1, 6.2, 6.3, 6.4, 6.5, 9.5, 16.2_
 
-  - [ ]* 2.2 Write property test for Luhn
+  - [x]* 2.2 Write property test for Luhn
     - **Property 2: Luhn check accepts constructed-valid numbers and rejects single-digit mutations**
     - **Validates: Requirements 6.5**
 
-  - [ ]* 2.3 Write property test for brand detection
+  - [x]* 2.3 Write property test for brand detection
     - **Property 3: Brand detection matches the prefix/length table exactly**
     - **Validates: Requirements 6.2, 6.3, 6.4**
 
-  - [ ] 2.4 Implement holder, expiry, CVC and installments validators
+  - [x] 2.4 Implement holder, expiry, CVC and installments validators
     - Create `card-holder.ts` (5 to 50 letters including accents and ñ, plus spaces), `expiry.ts` (`MM/AA`, not before the current month, at most 15 years ahead, reference month injectable), `cvc.ts` (exactly 3 digits) and an `isValidInstallments` (1 to 36).
     - Write example tests for boundaries: empty string, 4 and 5 characters, 50 and 51 characters, non-ASCII holder, current month valid, previous month invalid, 15 years boundary.
     - _Requirements: 6.7, 6.8, 6.9, 6.10, 16.2_
 
-  - [ ]* 2.5 Write property test for card holder
+  - [x]* 2.5 Write property test for card holder
     - **Property 4: Card holder validator accepts exactly the allowed alphabet and length**
     - **Validates: Requirements 6.7**
 
-  - [ ]* 2.6 Write property test for expiry
+  - [x]* 2.6 Write property test for expiry
     - **Property 5: Expiry validator accepts exactly the allowed window**
     - **Validates: Requirements 6.8**
 
-  - [ ]* 2.7 Write property test for CVC and installments
+  - [x]* 2.7 Write property test for CVC and installments
     - **Property 6: CVC and installment validators accept exactly their declared ranges**
     - **Validates: Requirements 6.9, 6.10**
 
-  - [ ] 2.8 Implement document, contact and address validators
+  - [x] 2.8 Implement document, contact and address validators
     - Create `document-number.ts` (`isValidDocumentNumber(type, value)`: CC/CE 6 to 10 digits, NIT 9 to 10 digits, PP 6 to 12 alphanumeric), `contact.ts` (full name 3 to 80, email at most 120, phone 10 digits starting with 3), `address.ts` (line 1 5 to 120, line 2 at most 60, city 2 to 60, postal code 6 digits optional) and `departments.ts` (32 departments plus "Bogotá D.C.").
     - Write example tests for each boundary and for the closed department list.
     - _Requirements: 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 7.7, 7.9, 16.2_
 
-  - [ ]* 2.9 Write property test for document numbers
+  - [x]* 2.9 Write property test for document numbers
     - **Property 7: Document number validator depends only on the paired document type**
     - **Validates: Requirements 7.3, 7.4, 7.5**
 
-  - [ ]* 2.10 Write property test for contact and address validators
+  - [x]* 2.10 Write property test for contact and address validators
     - **Property 8: Contact and address validators accept exactly their declared length/format ranges**
     - **Validates: Requirements 7.1, 7.2, 7.6**
 
-  - [ ] 2.11 Implement the card tokenization client
+  - [x] 2.11 Implement the card tokenization client
     - Create `web/src/shared/payment/tokenize-card.ts` using `fetch` (not `apiRequest`) against `${paymentApiUrl}/tokens/cards` with `Authorization: Bearer <public key>`, returning `ResultAsync<{ token }, TokenizeError>`: 422 maps to `rejected`, other non-2xx and invalid body to `unexpected`, fetch failure to `network`.
     - This is the only module that reads the card number, CVC and expiry, and the only caller of the payment host.
     - msw tests with `pub_test_fake` and `tok_test_fake`: success returns `tok_test_fake`, 422, 500, network failure, malformed body, and the request goes only to the configured payment host.
     - _Requirements: 8.2, 8.5, 8.6, 14.5, 16.6, 16.7_
 
-  - [ ] 2.12 Implement the submit thunk for the card modal
+  - [x] 2.12 Implement the submit thunk for the card modal
     - Add `submitCardModal(card, form)` in `checkout-thunks.ts` as a neverthrow chain. `card` is a plain `CardData` argument (number, CVC, expMonth, expYear, holder) received from `CardModal` component state; it goes only to `tokenizeCard` and is dropped when the thunk returns. It is never placed in an action payload, the Redux state, `localStorage` or a log. No reducer accepts it.
     - Chain: tokenize first, then `getAcceptanceTokens`, `getFees` and `upsertCustomer` together, then dispatch `submitSucceeded` (stores token, acceptance tokens, fees and customer id, sets step 3) and `attemptReset()` (a new Card_Token starts a new Payment_Attempt), or `submitFailed` (sets the error; carries no card data). The modal clears the CVC from its own state after the answer and keeps number and expiry for correction.
     - Provider 422 maps to `provider-rejected`; any other failure maps to a retryable error.
     - Write msw tests: success, tokenization 422, tokenization 500, acceptance tokens failing, fees failing, customer failing, `submit.status` transitions, `attemptReset` dispatched only on success, and every dispatched action payload free of the card values.
     - _Requirements: 8.1, 8.3, 8.4, 8.5, 8.6, 8.7, 8.8, 8.10, 10.10, 16.5, 16.6, 16.10_
 
-  - [ ] 2.13 Implement the card and delivery modal
+  - [x] 2.13 Implement the card and delivery modal
     - Create `CardBrandLogo` (loads the SVG files from `web/public/`), `FocusTrap`, `FieldError`, `CardSection`, `DeliverySection` and `CardModal` with CSS Modules.
     - Sections "Tarjeta" and "Entrega"; visible label on every input; card number grouped in 4 and `inputmode="numeric"` on number, expiry and CVC; CVC `type="password"`; brand logo inside the number field; installments 1 to 36 default 1; document type and number required; department select from the closed list.
     - Errors appear on blur, never on the first typed character; submit with an invalid field sends no request, shows every error and focuses the first invalid field.
@@ -198,30 +198,30 @@ Rules that apply to every task:
     - Keep Card_Data (number, CVC, expiry, holder) in `useState` inside `CardModal` and pass it to `submitCardModal(card, form)` on submit; nothing from the card is written to Redux. Show stored customer and delivery data when the modal is opened from "Editar" or restored, and ask again for number, expiry, CVC and holder. Wire the modal into `App.tsx` for step 2.
     - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.7, 5.8, 6.1, 6.4, 6.5, 6.6, 6.9, 6.10, 6.11, 6.12, 6.13, 7.7, 7.8, 7.9, 8.6, 8.7, 8.8, 8.9, 8.10, 13.8_
 
-  - [ ] 2.14 Write tests for the card and delivery modal
+  - [x] 2.14 Write tests for the card and delivery modal
     - RTL + user-event + msw: open focus and trap, Esc and close return focus and set step 1, scroll lock, errors on blur only, no error on first character, invalid submit sends no request and focuses the first invalid field, valid submit reaches step 3 with `tok_test_fake`, 422 message, retry on other failures, restored data shown with card fields empty.
     - Persistence invariant: after a complete valid submission, `JSON.parse(localStorage.getItem('checkout:v1'))` has no `number`, `cvc`, `expiry`, `holder` or token key at any depth. The Redux-side invariant is covered by task 2.26.
     - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.7, 5.8, 6.12, 6.13, 7.8, 8.5, 8.6, 8.7, 8.9, 13.8, 16.1, 16.6, 16.9_
 
-  - [ ] 2.15 Implement the summary screen
+  - [x] 2.15 Implement the summary screen
     - Create `computeTotal(price, quantity, baseFee, deliveryFee)` and `isPayEnabled(termsChecked, personalAuthChecked)` as pure functions, then `SummaryScreen` with the front layer sliding up in 200 to 300 ms (no animation under reduced motion).
     - Show product name and quantity, subtotal, base fee, delivery fee, total (all through `formatCop`), masked card, installments and delivery address; "Editar" dispatches `openEditFromSummary`; two unchecked checkboxes with links to the acceptance permalinks; "Pagar $ X" disabled until both are checked, with a spinner while paying.
     - Show Spanish errors by `code` (insufficient stock with the available stock and a back-to-catalog button, provider error with "Intentar de nuevo" dispatching `restartAfterProviderError()`, generic errors re-enabling the button). Wire into `App.tsx` for step 3.
     - _Requirements: 9.1, 9.2, 9.3, 9.4, 9.5, 9.6, 9.7, 9.8, 10.3, 10.7, 10.8, 10.9, 10.11_
 
-  - [ ]* 2.16 Write property test for the total
+  - [x]* 2.16 Write property test for the total
     - **Property 10: Summary total is always subtotal plus base fee plus delivery fee**
     - **Validates: Requirements 9.4**
 
-  - [ ]* 2.17 Write property test for the pay button
+  - [x]* 2.17 Write property test for the pay button
     - **Property 11: The pay button is enabled if and only if both checkboxes are checked**
     - **Validates: Requirements 9.8**
 
-  - [ ] 2.18 Write tests for the summary screen
+  - [x] 2.18 Write tests for the summary screen
     - RTL + msw: amounts and masked card shown, "Editar" returns to step 2, pay disabled until both boxes are checked, spinner while pending, no amount in the request body, insufficient stock message and button, 502 provider error then "Intentar de nuevo" goes to step 2 keeping product, quantity, Customer_Data and Delivery_Data, discards token, acceptance tokens, fees and attempt, the next submit re-tokenizes and refetches tokens and fees, and the next pay uses a new key; pressing "Pagar $ X" again after a network failure reuses the same key; reduced-motion branch.
     - _Requirements: 9.2, 9.3, 9.5, 9.6, 9.7, 9.8, 10.1, 10.3, 10.7, 10.8, 10.9, 10.10, 16.1, 16.6, 16.11_
 
-  - [ ] 2.19 Implement idempotent create with retries (WEB-01)
+  - [x] 2.19 Implement idempotent create with retries (WEB-01)
     - Add `payTransaction()` to `transaction-thunks.ts`. The Payment_Attempt (`{ key, body }`, one Card_Token, one Idempotency_Key) lives in `transaction.attempt`, in memory only. `payTransaction()` creates it only when `attempt` is `null` (`attemptStarted`); every later press of "Pagar $ X" for the same Card_Token reuses the stored key and body. `attemptReset` (from `submitCardModal` success, `restartAfterProviderError`, `restartAfterResult`, `clearCheckout`) is the only way to get a new key.
     - `attemptCreate` resends the same request with the same key after 1 s, at most 3 times, with an injectable `wait`, on `409 IDEMPOTENCY_KEY_IN_PROGRESS` and also on a network error, a 5xx without an Error_Envelope, or a 2xx response to `POST /transactions` whose body is invalid or unreadable JSON (`ApiError` kind `invalid-json`). Include all of these in `isUnknownOutcome`: an `invalid-json` 2xx is an unknown outcome (the server may have created the transaction), so it is retried with the SAME key after 1 s, at most 3 times, exactly like a network error. A retry never generates a new key.
     - After exhaustion: for 409 IDEMPOTENCY_KEY_IN_PROGRESS set step 4 with `pollState: 'stuck'` ("Tu pago sigue en proceso", "Consultar de nuevo"); for network, 5xx without envelope or `invalid-json` show the network message ("No pudimos conectar con el servidor. Revisa tu conexión"), keep `attempt` and re-enable "Pagar $ X"; pressing it again is the same attempt (same key and body).
@@ -230,34 +230,34 @@ Rules that apply to every task:
     - Write msw tests with an injected `wait`: success 201, idempotent replay 200, 409 then success reusing the same key, 409 three times then step 4 stuck, network error then success with the same key, 2xx with invalid or unreadable JSON body (`invalid-json`) then success reusing the same key after 1 s, `invalid-json` three retries then network message with button re-enabled and `attempt` kept, `isUnknownOutcome` true for network error, 5xx without envelope and `invalid-json`, 5xx without envelope three retries then network message with button re-enabled and `attempt` kept, second press reusing the same key and body, `retryPendingCreate` reusing the stored key, insufficient stock, 502 then `restartAfterProviderError` and next pay with a new key, 400/422/429/500 with envelope, new key only after `attemptReset`.
     - _Requirements: 10.1, 10.2, 10.4, 10.5, 10.6, 10.7, 10.8, 10.9, 10.10, 16.5, 16.6, 16.11_
 
-  - [ ] 2.20 Implement polling
+  - [x] 2.20 Implement polling
     - Add pure `nextPollOutcome(result, pollsSoFar)` and `startPolling(transactionId, signal)` to `transaction-thunks.ts` with `MAX_POLLS = 30` and `POLL_INTERVAL_MS = 2000`: a failed poll (network error, 5xx or `429`) counts as one poll and continues, 404 `TRANSACTION_NOT_FOUND` stops with the error variant, the 30th pending poll yields `stuck`, a late response after abort is ignored and the timer is cancelled.
     - Add slice actions `pollTicked` and `pollSettled`. Polling never creates a transaction.
     - Write tests with fake timers: pending then APPROVED, pending 30 times then stuck, 5xx, 429 and network failures each counted as one poll, 404 on the first poll, abort ignores late responses, a new cycle after "Consultar de nuevo" with the same id.
     - _Requirements: 11.1, 11.2, 11.3, 11.4, 11.5, 11.6, 11.7, 11.8, 11.9, 16.5, 16.6_
 
-  - [ ]* 2.21 Write property test for the poll-outcome reducer
+  - [x]* 2.21 Write property test for the poll-outcome reducer
     - **Property 13: The poll-outcome reducer always terminates within 30 ticks and classifies correctly**
     - Generators include `429` results alongside network errors and 5xx: each counts as one poll, continues, and never stops polling before the 30th.
     - **Validates: Requirements 11.2, 11.3, 11.4, 11.6, 11.7**
 
-  - [ ] 2.22 Implement the status screen and return to the catalog
+  - [x] 2.22 Implement the status screen and return to the catalog
     - Create `StatusScreen` and `Countdown`: "Procesando tu pago" while PENDING, variants for APPROVED, DECLINED, VOIDED and ERROR with the reference, the total and the masked card, Spanish messages for `statusReason` `PROVIDER_UNREACHABLE` and `AMOUNT_MISMATCH` and a generic one for any other value, "Tu pago sigue en proceso" with "Consultar de nuevo" for the stuck state (with a transaction id it starts a new Poll_Cycle; without one it calls `retryPendingCreate()`).
     - APPROVED shows a visible 10 s countdown (plain text under reduced motion) that, at 0 s or on "Volver a la tienda", dispatches `clearCheckout`, removes `checkout:v1` and sets step 1. DECLINED, VOIDED and ERROR show "Intentar de nuevo" (dispatches `restartAfterResult`, step 2) and "Volver a la tienda", and never redirect automatically.
     - Starting the polling effect on mount with an `AbortController`, aborting on unmount and resuming the stored transaction id after a reload at step 4. Product_Screen fetches `GET /products` again on arrival at step 1 so the stock reflects the result. Wire into `App.tsx` for step 4.
     - _Requirements: 11.1, 11.2, 11.3, 11.4, 11.5, 11.8, 11.9, 11.10, 12.1, 12.2, 12.3, 12.4, 12.5, 12.6, 12.7, 12.8, 12.9, 13.9_
 
-  - [ ] 2.23 Write tests for the status screen and the full flow
+  - [x] 2.23 Write tests for the status screen and the full flow
     - RTL + msw + fake timers: pending then each final variant, countdown to the store and storage entry removed, no auto redirect on DECLINED/VOIDED/ERROR, "Intentar de nuevo" keeps product, customer and delivery and drops transaction id and token, stuck polling state and "Consultar de nuevo" (new Poll_Cycle with the same id), stuck create state without a transaction id and "Consultar de nuevo" (resends the same key once, never a new key), `statusReason` messages, unmount cancels polling, reload at step 4 resumes polling without creating a transaction.
     - One end-to-end test with msw: catalog, modal (`4242 4242 4242 4242`, `tok_test_fake`), summary, approved result, return to the catalog with refreshed stock; and the same path ending DECLINED.
     - _Requirements: 10.6, 11.3, 11.4, 11.5, 11.8, 11.9, 11.10, 12.1, 12.2, 12.4, 12.5, 12.6, 12.7, 12.8, 13.9, 16.1, 16.6_
 
-  - [ ] 2.26 Write the Redux card-data invariant test
+  - [x] 2.26 Write the Redux card-data invariant test
     - RTL + msw with a real store and a recording middleware: after a complete submission (modal filled with `4242 4242 4242 4242`, a 3-digit CVC, expiry and holder, then `submitCardModal` success and arrival at step 3), the serialized `store.getState()` (`JSON.stringify`) and every dispatched action (type and payload) contain neither the card number (with or without spaces) nor the CVC. Repeat after a tokenization 422 and after a failed customer call.
     - `localStorage` is covered by task 2.14; this test covers Redux state and actions.
     - _Requirements: 8.5, 8.10, 16.10_
 
-  - [ ] 2.24 Checkpoint - branch 2 quality gate
+  - [x] 2.24 Checkpoint - branch 2 quality gate
     - Inside `web/` run `npm run lint`, `npx tsc --noEmit`, `npm test -- --coverage` (global threshold 80 for statements, branches, functions and lines; working target 90) and `npm run build`.
     - Scan `web/dist` for `data:image`, inline `<script>` and inline `<style>`.
     - From the repository root run `bash scripts/check-forbidden-words.sh`; it must report nothing.
