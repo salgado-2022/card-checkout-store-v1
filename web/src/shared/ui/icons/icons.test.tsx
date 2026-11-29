@@ -38,3 +38,19 @@ describe.each(ICONS)('%s icon', (_name, Icon) => {
     expect(svg).toHaveAccessibleName('Icono');
   });
 });
+
+describe('StoreMark tone', () => {
+  const fills = (container: HTMLElement): (string | null)[] =>
+    Array.from(container.querySelectorAll('rect')).map((rect) => rect.getAttribute('fill'));
+
+  it('draws a white card on a currentColor tile by default', () => {
+    const { container } = render(<StoreMark />);
+    expect(fills(container)).toEqual(['currentColor', '#ffffff', 'currentColor', 'currentColor']);
+  });
+
+  it('draws a primary card on a white tile with the inverse tone, so it shows on the primary band', () => {
+    const { container } = render(<StoreMark tone="inverse" />);
+    expect(fills(container)).toEqual(['#ffffff', '#0f766e', '#ffffff', '#ffffff']);
+    expect(container.querySelector('svg')).not.toHaveAttribute('tone');
+  });
+});

@@ -1,181 +1,275 @@
 # Card Checkout Store
 
-A single-product card checkout store for Colombia. Prices and payments use COP, integer cents everywhere. Card payments run against a payment provider sandbox. This is a technical assessment project, not a production store.
+A single-page store where a customer picks a product, pays with a credit card and gets the result in real time. It is built for Colombia (COP, integer cents everywhere) and runs end to end against a **payment provider sandbox**. Technical assessment project.
 
-Live environment: https://<distribution-domain> (added after the first deployment)
+| | |
+|---|---|
+| **Store (live)** | https://dfpcn2xoevh6g.cloudfront.net |
+| **API health** | https://dfpcn2xoevh6g.cloudfront.net/api/v1/health |
+| **API docs (Swagger UI)** | https://dfpcn2xoevh6g.cloudfront.net/docs/ |
+| **OpenAPI document** | [docs/openapi.json](docs/openapi.json) |
+| **Postman collection** | [docs/postman/payments-api.postman_collection.json](docs/postman/payments-api.postman_collection.json) |
 
-## Deployment
+Sandbox test cards: `4242 4242 4242 4242` is approved and `4111 1111 1111 1111` is declined. Use any future expiry (for example `12/29`) and any 3-digit CVC.
 
-The deployment guide, with the one-time setup, the deploy variables and the verification steps, is in [docs/deployment.md](docs/deployment.md).
+![The checkout on a phone: catalog, detail, card and delivery modal, summary and approved status](docs/screenshots/mobile-flow.webp)
 
-After CI passes on `master`, GitHub Actions runs the `deploy` workflow. It plans the infrastructure, then applies it and deploys the API and the web app to AWS (`us-east-2`). The `apply`, `deploy-api` and `deploy-web` jobs wait for a manual approval in the `production` environment, so no change reaches AWS without a reviewer.
+<details>
+<summary>Desktop screenshots</summary>
 
-## API documentation
+![Catalog](docs/screenshots/desktop-catalog.webp)
+![Card and delivery modal](docs/screenshots/desktop-modal.webp)
+![Summary backdrop](docs/screenshots/desktop-summary.webp)
+![Approved status](docs/screenshots/desktop-status.webp)
 
-- Docs site (endpoint list and Swagger UI): `https://<distribution-domain>/docs/`
-- OpenAPI document: [docs/openapi.json](docs/openapi.json), also served at `https://<distribution-domain>/docs/openapi.json`
-- Postman collection: [docs/postman/payments-api.postman_collection.json](docs/postman/payments-api.postman_collection.json)
-- Written contract (endpoints, error codes, content-type and rate limit rules): [.kiro/steering/api-contract.md](.kiro/steering/api-contract.md)
+</details>
 
-## Rate limit
+## Contents
 
-The API allows 60 requests per client IP in a sliding 60 second window, for every route under `/api/v1` except `GET /api/v1/health`. A request over the limit gets 429 `TOO_MANY_REQUESTS`, and rejected requests do not extend the block.
+1. [Highlights](#highlights)
+2. [Architecture](#architecture)
+3. [Payment flow](#payment-flow)
+4. [Key decisions](#key-decisions)
+5. [API](#api)
+6. [Data model](#data-model)
+7. [Security](#security)
+8. [Tests and coverage](#tests-and-coverage)
+9. [Deployed evidence](#deployed-evidence)
+10. [CI/CD and infrastructure](#cicd-and-infrastructure)
+11. [Running locally](#running-locally)
+12. [Known limitations and next steps](#known-limitations-and-next-steps)
+13. [Repository layout](#repository-layout)
 
-- The client IP comes from the `CloudFront-Viewer-Address` header. When that header is missing, the API uses the socket address (the CloudFront edge address).
-- Counters live in memory in each Lambda execution environment. Several containers keep separate counters, so the limit is never stricter than 60 per minute.
-- Users behind the same NAT or public address share one quota.
-- A checkout that polls `GET /api/v1/transactions/:id` every 2 seconds for 60 seconds uses about 35 to 45 requests per minute, inside the limit.
+## Highlights
 
-## Cost
+- **Five screens**: catalog and detail, card and delivery modal, summary (Material backdrop), status with polling, and back to the catalog with the updated stock. Mobile first, verified from 320 to 1440 px and on iOS Safari.
+- **Card data never reaches our backend.** The browser tokenizes the card directly with the provider using the public key; the API only receives the token, the brand and the last four digits.
+- **No double charge.** Every `POST /transactions` carries an `Idempotency-Key`; retries reuse it, a reused key with a different body is rejected, and a transaction is stored as PENDING before the provider is called.
+- **Atomic finalization.** Stock decrement, delivery assignment and transaction status change happen in one DynamoDB `TransactWriteItems`, guarded by conditions, so stock never goes negative and a transaction is never finalized twice.
+- **Hexagonal backend with Railway Oriented Programming**: domain and application layers have no framework imports (enforced by dependency-cruiser), and every use case returns a `neverthrow` `Result`.
+- **Tested**: about 2,700 Jest tests, including property-based tests with `fast-check`. Coverage is about 99% on the API and 98% on the web app.
+- **Secure by default**: Mozilla Observatory **A+ (115/100)**, strict CSP, HSTS, origin guard, rate limit, secrets only in SSM, keyless CI/CD with GitHub OIDC.
+- **Zero cost**: only AWS always-free services, with a 1 USD budget alarm.
 
-The stack uses only AWS services in the always-free tier: Lambda, DynamoDB provisioned capacity, CloudFront, S3, SSM Parameter Store and CloudWatch Logs with 7-day retention. A 1 USD AWS Budgets alarm emails the address in `BUDGET_NOTIFICATION_EMAIL` when actual spend reaches 80% of the limit and when forecast spend reaches 100%.
+## Architecture
 
-## Scope
+```mermaid
+flowchart LR
+  U[Browser<br/>React SPA] -- HTTPS --> CF[CloudFront<br/>security headers, CSP]
+  U -- card data + public key --> P[(Payment provider<br/>sandbox)]
+  CF -- "/*" --> S3[(S3 private bucket<br/>web app, images, /docs)]
+  CF -- "/api/*<br/>+ X-Origin-Verify" --> L[Lambda Function URL<br/>NestJS API]
+  L --> D[(DynamoDB<br/>5 tables)]
+  L --> SSM[(SSM Parameter Store<br/>secrets)]
+  L -- private key, signature --> P
+```
 
-- Product catalog with one product per transaction, quantity 1 to min(stock, 5).
-- Card checkout with VISA and MasterCard, 1 to 36 installments.
-- Customer and delivery capture, base fee and delivery fee computed by the backend.
-- Card data is tokenized in the browser with the payment provider public key. The backend receives only the token, the brand and the last four digits.
-- Final status by polling the payment provider, with a webhook as backup.
+| Layer | Technology |
+|---|---|
+| Web | React 18, Redux Toolkit, TypeScript strict, Vite, CSS Modules |
+| API | NestJS 11 on Node.js 22, `neverthrow`, `class-validator`, `zod` |
+| Data | DynamoDB with provisioned capacity (12 RCU / 12 WCU in total) |
+| Hosting | CloudFront + private S3 (OAC) for the web, Lambda Function URL for the API, both under one domain |
+| Infrastructure as code | Terraform 1.15 (remote state in S3 with native locking), region `us-east-2` |
+| CI/CD | GitHub Actions with OIDC (no AWS keys stored), manual approval in the `production` environment |
+
+### Backend layers (hexagonal)
+
+```text
+api/src/
+  domain/          entities, Money, amounts, status transitions, amount check (no framework imports)
+  application/
+    ports/         ProductRepository, TransactionRepository, IdempotencyRepository, PaymentGateway, Clock, ...
+    use-cases/     CreateTransaction, SyncTransactionStatus, FinalizeTransaction, UpsertCustomer, ...
+  infrastructure/
+    http/          NestJS controllers, DTOs, error catalog, middleware, rate limit
+    persistence/   DynamoDB adapters (AWS SDK v3)
+    payment/       payment gateway adapter, integrity signature, call policy (timeouts and retries)
+    config/        validated environment, cached SSM reader
+```
+
+Controllers only validate DTOs and map a `Result` to HTTP. dependency-cruiser fails CI if `domain/` or `application/` import NestJS, the AWS SDK or infrastructure code.
+
+The web app follows feature folders (`product`, `checkout`, `transaction`) with Redux slices and thunks that also return `Result` values. Details are in [docs/web.md](docs/web.md).
+
+## Payment flow
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant B as Browser
+  participant A as API (Lambda)
+  participant DB as DynamoDB
+  participant P as Payment provider
+  B->>P: tokenize card (public key)
+  P-->>B: card token
+  B->>A: GET /acceptance-tokens, GET /fees, POST /customers
+  B->>A: POST /transactions + Idempotency-Key
+  A->>DB: lock key, store delivery and transaction as PENDING
+  A->>P: create charge (private key, integrity signature)
+  P-->>A: PENDING
+  A-->>B: 201 PENDING
+  loop every 2 s, at most 30 times
+    B->>A: GET /transactions/:id
+    A->>P: status (or lookup by reference)
+    P-->>A: APPROVED / DECLINED
+    A->>DB: TransactWriteItems (status, delivery, stock)
+    A-->>B: current status
+  end
+```
+
+1. The customer enters card and delivery data. The browser tokenizes the card with the provider; only the token, brand and last four digits continue.
+2. The summary shows the subtotal, base fee (3,000 COP), delivery fee (8,000 COP) and total. Amounts are always recomputed by the backend.
+3. `POST /transactions` stores a PENDING transaction and a PENDING delivery, then charges the provider with a signed request.
+4. The status screen polls `GET /transactions/:id`. The API asks the provider (at most once per second per transaction) and finalizes when the status is final.
+5. On APPROVED the stock goes down and the delivery is assigned; on DECLINED, VOIDED or ERROR the delivery is cancelled and the stock stays the same.
+
+## Key decisions
+
+| Decision | Why |
+|---|---|
+| Integer cents everywhere, backend computes every amount | No floating point errors; a client cannot change the price. A body with an amount property is rejected with 400. |
+| Card tokenized in the browser | Card number, CVC and expiry never touch our servers, logs or storage (smaller PCI scope). On the web they live only in component state, never in Redux. |
+| Store PENDING before charging | Every attempt is traceable even if the provider call fails. |
+| Idempotency key per payment attempt | Same key and body replays the stored response (200); same key with another body is 422; a concurrent duplicate is 409. The web app retries network errors with the same key, so an unknown outcome never becomes a second charge. |
+| Timeout or 5xx from the provider answers 201 PENDING, not 502 | The charge may exist. `GET /transactions/:id` reconciles later by reference; if the provider has no record after 60 s, the transaction becomes ERROR (`PROVIDER_UNREACHABLE`). |
+| Amount check before every finalization | If the provider reports a different amount, currency or reference, the transaction is closed as ERROR (`AMOUNT_MISMATCH`) and an alert is logged. |
+| Polling as the primary path, no webhook in this version | The customer is already on the status screen. Polling needs no dashboard configuration. See [limitations](#known-limitations-and-next-steps) for the webhook design. |
+| One product per transaction, catalog seeded by Terraform | Matches the scope. The seed uses `ignore_changes`, so a deploy never resets stock. |
+| Browser persistence with a whitelist | A refresh resumes the checkout (`checkout:v1`, 24 h). Card data, tokens and the idempotency key are never persisted. Step 4 resumes polling and never creates a new transaction. |
+| Navigation by Redux step, no router | One source of truth for the persisted step; the modal and the summary are layers over the store, not pages. |
+
+## API
+
+Base path `/api/v1`, JSON, camelCase, integer cents, ULID ids. The full contract with every status code is in the [OpenAPI document](docs/openapi.json) and the [Swagger UI](https://dfpcn2xoevh6g.cloudfront.net/docs/).
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/health` | Liveness |
+| GET | `/products`, `/products/:id` | Catalog with stock |
+| GET | `/fees` | Base fee and delivery fee |
+| GET | `/acceptance-tokens` | Provider terms and personal data tokens with their links |
+| POST | `/customers` | Upsert by email (201 created, 200 updated) |
+| GET | `/customers/:id` | Customer |
+| POST | `/transactions` | Create and charge (requires `Idempotency-Key`) |
+| GET | `/transactions/:id` | Status; syncs with the provider while PENDING |
+| GET | `/deliveries/:id` | Delivery status |
+
+Every error uses one envelope, with a fixed message per code that never echoes request data:
+
+```json
+{ "statusCode": 409, "code": "INSUFFICIENT_STOCK", "message": "...", "details": [] }
+```
+
+Rate limit: 60 requests per minute per client IP for every route except `/health` (429 `TOO_MANY_REQUESTS`). The client IP comes from the `CloudFront-Viewer-Address` header set by CloudFront, so a spoofed header from the client has no effect.
+
+## Data model
+
+| Table | Key | Index | Notes |
+|---|---|---|---|
+| products | `id` | — | Seeded by Terraform; `stock` changes only inside finalization |
+| customers | `id` | `email` | Upsert by normalized email |
+| transactions | `id` | `reference` | Amount snapshot, status, provider id; never card data |
+| deliveries | `id` | — | PENDING → ASSIGNED, BACKORDER or CANCELLED |
+| idempotency-keys | `key` | — | Request hash, state, stored response; TTL 24 h |
+
+## Security
+
+- **Headers** (CloudFront response headers policy): HSTS, a strict Content-Security-Policy (`default-src 'self'`, no inline scripts or styles, `connect-src` limited to our origin and the provider), `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`. Mozilla Observatory: **A+, 115/100**.
+- **CSP-safe build**: CI scans `web/dist` for `data:` URIs, inline scripts and styles, inline event handlers, `javascript:` URLs and active SVG content.
+- **Origin guard**: the Lambda answers 403 unless the request carries the secret `X-Origin-Verify` header that only CloudFront adds. The secret lives in SSM and is compared in constant time.
+- **Secrets**: the provider private key, integrity secret and events secret exist only in SSM SecureString and are read at cold start. They never appear in the repository, logs, errors or responses. Only the public key reaches the browser.
+- **Payments**: signed requests, idempotency, amount check, atomic and conditional finalization.
+- **Input validation**: whitelisted DTOs (unknown properties rejected, including prototype keys at any depth), `Content-Type` check (415), body size limit (413), fixed error messages, no stack traces.
+- **Logs**: structured JSON with request id; emails, documents and long digit runs are masked.
+- **Supply chain and CI**: actions pinned by SHA, gitleaks over the full history, a forbidden-words check, keyless deploys with OIDC scoped to this repository's `master` branch and `production` environment, Lambda permissions boundary.
+
+Accepted risk: `GET /customers/:id` and `GET /deliveries/:id` return personal data to anyone who knows the id. Ids are ULIDs with 80 random bits, there is no listing endpoint and requests are rate limited. A production system would add authentication or a signed, short-lived access token per order.
+
+## Tests and coverage
+
+| Project | Tests | Statements | Branches | Functions | Lines |
+|---|---|---|---|---|---|
+| API (`api/`) | 1,867 | 99.93% | 96.11% | 100% | 99.93% |
+| Web (`web/`) | 809 | 98.84% | 98.00% | 99.07% | 99.58% |
+
+CI fails if any metric drops below 80% in either project.
+
+![API coverage](docs/evidence/api-coverage.png)
+![Web coverage](docs/evidence/web-coverage.png)
+
+What is tested:
+
+- **Domain**: amounts, money, status transitions, amount check (property-based with `fast-check`).
+- **Use cases**: every `Ok` and `Err` branch with in-memory fake ports and a fake clock (idempotency, stale records, reconciliation window, finalization races).
+- **Adapters**: DynamoDB with `aws-sdk-client-mock`, provider calls with `nock` (signature vectors, timeouts, retries, response mapping).
+- **HTTP**: `supertest` on the Nest app (validation, error envelope, rate limit, content type, origin guard).
+- **Web**: React Testing Library, `user-event` and `msw`, including full approved and declined checkouts, refresh recovery and a test that the card number and CVC never reach Redux, actions or `localStorage`.
+- **Infrastructure**: static checks on the Terraform files and workflows (IAM scope, headers, no destroy, seed items).
+
+## Deployed evidence
+
+Checks run against the live environment:
+
+| Check | Result |
+|---|---|
+| Approved purchase through the API (card 4242) | `ORD-01M8EVF3ZBQ33CXTG1V2NVWC5J`: 201 PENDING, replay with the same key 200 with the same id, same key with another body 422, later `GET` reconciled to APPROVED, stock 5 → 4, delivery ASSIGNED |
+| Approved purchase through the web (card 4242) | `ORD-01M8JFQ1QFW8VGC1QTMWFE66PP`: total 56,000 COP, APPROVED, countdown back to the store, stock 10 → 9 |
+| Declined purchase through the web (card 4111) | `ORD-01M8JNTKXV8A2MY2RMY7E5646X`: DECLINED, "Intentar de nuevo" and "Volver a la tienda", stock unchanged |
+| Rate limit with a spoofed `CloudFront-Viewer-Address` | 60 × 200, then 429 |
+| Security headers | Observatory A+ (115/100) |
+
+More platform checks are in [docs/evidence/platform-foundation.md](docs/evidence/platform-foundation.md).
+
+## CI/CD and infrastructure
+
+- **`ci.yml`** (every pull request and push): lint, type check, dependency rules, Jest with coverage thresholds and the build for `api/` and `web/`, the OpenAPI drift check, the CSP scan of `web/dist`, gitleaks and the forbidden-words check.
+- **`deploy.yml`** (after `ci` passes on `master`): Terraform plan, then apply, API deploy, web and docs deploy and a smoke test. Every job that changes AWS waits for approval in the `production` environment. AWS access uses GitHub OIDC; no keys are stored.
+- **Terraform**: `infra/bootstrap/` (state bucket, deploy role, Lambda permissions boundary; applied by hand once) and `infra/` (everything else, applied only by the pipeline).
+- **Cost**: Lambda, DynamoDB provisioned capacity, CloudFront, S3, SSM Standard parameters and CloudWatch Logs with 7-day retention, all inside the always-free tier. A 1 USD AWS Budgets alarm emails the owner.
+
+The step-by-step setup and the deploy variables are in [docs/deployment.md](docs/deployment.md).
+
+## Running locally
+
+Requirements: Node.js 22 (`.nvmrc`) and npm.
+
+```bash
+# API: lint, types, tests with coverage, Lambda bundle
+cd api && npm ci && npm run lint && npx tsc --noEmit && npm test -- --coverage && npm run build
+
+# Web: lint, types, tests with coverage, production build
+cd web && npm ci && npm run lint && npx tsc --noEmit && npm test -- --coverage && npm run build
+```
+
+To run the web app against the deployed API:
+
+```bash
+cd web
+cp ../.env.example .env        # set VITE_PAYMENT_API_URL and VITE_PAYMENT_PUBLIC_KEY (public values only)
+DEV_API_PROXY=https://dfpcn2xoevh6g.cloudfront.net npm run dev
+```
+
+The API runs on Lambda and needs the DynamoDB tables and SSM parameters created by the deployment, so it is exercised locally through its tests. Before each commit, run `bash scripts/check-forbidden-words.sh` from the repository root.
+
+## Known limitations and next steps
+
+- **Webhook**: not implemented in this version; polling covers the customer on the status screen. If the customer closes the tab, the transaction stays PENDING until someone queries it. Next step: `POST /api/v1/webhooks/payments` that verifies the event checksum with the events secret in constant time and applies the status through the same finalization use case (the specification is ready in `.kiro/specs/payments-api`).
+- **Authentication**: there are no customer accounts, so customer and delivery reads rely on unguessable ids (see [Security](#security)).
+- **Rate limit** counters live in each Lambda instance; a shared store (for example DynamoDB or a WAF rate rule) would make the limit global.
+- **Customer upsert race**: two requests with the same email within milliseconds may create two customers, because the email index is eventually consistent.
+- **Browser back button** leaves the app instead of going back one step; a router synchronized with the persisted step would fix it.
+- **End-to-end browser tests** (Playwright) were left out; the full flow is covered by integration tests with `msw` and was verified by hand on the deployed environment.
+- Single product per transaction, no cart, coupons, taxes, refunds or admin panel, by scope.
 
 ## Repository layout
 
 ```text
-api/        NestJS backend (hexagonal: domain, application, infrastructure)
-web/        React 18 SPA built with Vite
-infra/      Terraform for AWS (us-east-2)
-docs/       Architecture notes, Postman collection, coverage reports
-scripts/    Repository scripts (forbidden-words check)
-.github/    Pull request template and GitHub Actions workflows
-.kiro/      Specs and steering files
+api/        NestJS backend (hexagonal)
+web/        React SPA (Vite, Redux Toolkit)
+infra/      Terraform for AWS (bootstrap/ and the main stack)
+docs/       Deployment guide, web notes, OpenAPI, Postman, evidence, coverage
+scripts/    Repository scripts (forbidden-words check, smoke test)
+.github/    Workflows and pull request template
+.kiro/      Specifications (requirements, design, tasks) and steering rules used to build the project
 ```
-
-## Requirements
-
-- Node.js 22 LTS (see `api/.nvmrc`).
-- npm.
-
-## Commands
-
-Run these commands inside `api/` or `web/`.
-
-| Command | Purpose |
-|---|---|
-| `npm run lint` | ESLint (flat config) with typescript-eslint and Prettier |
-| `npx tsc --noEmit` | Type check with `strict: true` |
-| `npm test -- --coverage` | Jest tests with the 80% coverage threshold |
-| `npm run build` | Production build |
-
-Before each commit, run the forbidden-words check from the repository root:
-
-```bash
-bash scripts/check-forbidden-words.sh
-```
-
-## Environment variables
-
-Copy `.env.example` to `.env` and fill in the values. The file lists variable names only. Payment secrets never live in the repository.
-
-## Web
-
-The web app is a React 18 single-page app built with Vite (used as bundler only), Redux Toolkit (slices and thunks) and CSS Modules. The UI text is in Spanish. Code, comments and docs are in English.
-
-### Source layout
-
-```text
-web/src/
-  app/                   store, config loading, App step switch, persistence middleware
-    persistence/        snapshot whitelist, storage schema, restore rules (key checkout:v1)
-  features/product/     catalog and detail screen: slice, thunks, components
-  features/checkout/    card and delivery modal, summary screen, validators (Luhn, brand, expiry, contact, address)
-  features/transaction/ create-transaction thunks, status polling, status screen, countdown
-  shared/api/           apiRequest, endpoint functions, error messages, idempotency keys, env reader
-  shared/payment/       card tokenization with the payment public key
-  shared/styles/        design tokens and base CSS
-web/public/             static files served as-is: images/, icons/, favicon.svg
-web/scripts/            image generator and its SVG source drawings
-```
-
-### Screens and step state
-
-The store keeps one `step` value. Step 1 is the product screen and step 2 is the card and delivery modal over it. Step 3 is the summary screen, and step 4 is the status screen. After the customer leaves the status screen, the app returns to the product screen (step 1) and refetches the catalog so stock is current.
-
-| Step | Screen | Behavior |
-|---|---|---|
-| 1 | Product | Catalog and detail. Quantity from 1 to `min(stock, 5)`. "Comprar" sets step 2. Sold-out products cannot be selected. |
-| 2 | Card and delivery modal | Sections "Tarjeta" and "Entrega". Focus moves to the first field. Esc or the close button closes the modal. |
-| 3 | Summary | Shows product, subtotal, base fee, delivery fee, total, masked card, installments and address. "Pagar" stays disabled until both terms are checked. |
-| 4 | Status | Polls the transaction until a final status. Shows the approved, declined or error variant. |
-
-### Browser persistence
-
-- One `localStorage` entry, key `checkout:v1`, with `version: 1`.
-- The whitelist holds only: `step`, `productId`, `quantity`, the customer draft, the delivery draft, the card summary (brand and last four digits), `transactionId` and `savedAt`.
-- Never stored: card number, expiry, CVC, card token, acceptance tokens, fees, customer id, installments or the payment attempt.
-- The entry is schema-validated on load. Invalid data is discarded.
-- The entry expires 24 hours after `savedAt`.
-- Restore rules: step 1 stays 1. Step 2 stays 2 and the modal opens again. Step 3 restores as step 2, so the card is asked again. Step 4 resumes polling for `transactionId` and never creates a new transaction.
-
-### Tokenization
-
-The browser sends the card number, CVC, expiry and holder directly to the payment provider API (`VITE_PAYMENT_API_URL`), with the public key (`VITE_PAYMENT_PUBLIC_KEY`) as the bearer token. The provider returns a card token. The web app then sends only that token, the brand and the last four digits to our API. The backend never receives the card number, expiry or CVC. Card data is not written to the URL, to logs or to storage. Tokenization errors carry only an error kind, never the request body or the provider response.
-
-### Transaction requests, retries and polling
-
-- `POST /transactions` sends one `Idempotency-Key` per payment attempt. The key and the request body are kept in memory only, never in persistence.
-- Retry rules: the same key and the same body are resent after 1 second, at most 3 retries. The retry triggers are:
-  - `409 IDEMPOTENCY_KEY_IN_PROGRESS`.
-  - Unknown outcome: a network error, a 5xx response without an error envelope, or a 2xx response that is not valid JSON.
-- A 5xx response with an error envelope (for example `500 INTERNAL_ERROR` or `502 PAYMENT_PROVIDER_ERROR`) is a definite answer and is not retried.
-- When the retries run out on `409 IDEMPOTENCY_KEY_IN_PROGRESS`, the status screen shows a stuck state. The customer can resend the same attempt, with the same key and body.
-- Polling: `GET /transactions/:id` is sent at once, then every 2 seconds, for at most 30 polls (about one minute). Polling never creates a transaction. After 30 polls the screen shows "Tu pago sigue en proceso" and "Consultar de nuevo".
-- Timeout: each `apiRequest` call and each tokenization request aborts after 15 seconds (`REQUEST_TIMEOUT_MS` in `web/src/shared/api/request-signal.ts`). A timeout maps to the `network` error kind, the same as any other failure before a response. A caller's `AbortSignal` is combined with the timeout.
-
-### Configuration
-
-Vite reads its environment from `web/` (the Vite root, with no custom `envDir`). Put the local values in `web/.env`, which is git-ignored. The root `.env.example` lists the names. Vite ignores the root `.env` for the web app.
-
-| Variable | Value |
-|---|---|
-| `VITE_API_BASE` | API base path. Blank or missing falls back to `/api/v1`. |
-| `VITE_PAYMENT_API_URL` | Payment provider API origin. Must be an absolute `https` URL. A blank value counts as missing. Missing or non-`https` values fail closed at startup. |
-| `VITE_PAYMENT_PUBLIC_KEY` | Payment provider public key. Public values only. A blank value counts as missing and fails closed at startup. |
-
-Only `VITE_*` variables reach the bundle. Never add a private key or any secret to a `VITE_*` variable.
-
-### Content Security Policy
-
-Production sends this policy from CloudFront:
-
-```text
-default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' <payment API origin>
-```
-
-Rules that keep the build compatible:
-
-- No inline `<style>` or `<script>`. Use CSS Modules or plain CSS files. The React `style` prop is allowed.
-- No `data:` URIs. `web/vite.config.ts` sets `build.assetsInlineLimit: 0`, so Vite never inlines assets.
-- Icons and logos are files under `web/public/` or SVG components.
-- Fonts are the system stack or self-hosted.
-- CI builds the app and runs `web/src/tooling/bundle.test.ts` against `web/dist`. The test fails on any `data:image`, inline `<script>` or inline `<style>`.
-
-### Product images
-
-`npm run images` (run inside `web/`, Node 22 as in `web/.nvmrc`; the script runs the `.ts` file directly, which needs Node 22.18 or later) regenerates the four product images by hand. The script is not part of `build`, `test` or CI.
-
-- It writes an SVG drawing per SKU to `web/scripts/source-images/` and converts it with `sharp` to `web/public/images/<sku>.webp` (800 × 800 px, WebP quality 80).
-- It prints the width, height and size of each file.
-- It exits with status 1 and names any file of 150,000 bytes or more. That is the image budget.
-- The generated WebP files are committed. Run the script again only when a drawing changes.
-
-### Commands
-
-Run these inside `web/`.
-
-| Command | Purpose |
-|---|---|
-| `npm run lint` | ESLint (flat config) with typescript-eslint and Prettier |
-| `npx tsc --noEmit` | Type check with `strict: true` |
-| `npm test -- --coverage` | Jest tests with the 80% global coverage threshold |
-| `npm run build` | Type check, then Vite production build into `web/dist` |
-| `npm run images` | Regenerates the product images (manual only) |
