@@ -28,6 +28,8 @@ export type SubmitError = ApiError | 'provider-rejected' | 'provider-error';
 export interface SubmitState {
   readonly status: 'idle' | 'pending' | 'error';
   readonly error: SubmitError | null;
+  /** Identifies the submit in flight, so a late answer from an older submit is ignored. */
+  readonly requestId?: number;
 }
 
 export interface CheckoutState {
@@ -112,8 +114,11 @@ export const checkoutSlice = createSlice({
       const { field, value } = action.payload;
       state.delivery[field] = value;
     },
-    submitStarted(state) {
-      state.submit = { status: 'pending', error: null };
+    submitStarted(state, action: PayloadAction<number | undefined>) {
+      state.submit =
+        action.payload === undefined
+          ? { status: 'pending', error: null }
+          : { status: 'pending', error: null, requestId: action.payload };
     },
     submitFailed(state, action: PayloadAction<SubmitError>) {
       state.submit = { status: 'error', error: action.payload };
