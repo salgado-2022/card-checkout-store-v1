@@ -10,9 +10,10 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p scripts/tsconfig.json --noEmit",
     "lint": "eslint .",
-    "test": "jest"
+    "test": "jest",
+    "images": "node scripts/generate-images.ts"
   },
   "dependencies": {
     "@reduxjs/toolkit": "^2.15.0",
@@ -37,11 +38,13 @@
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-prettier": "^5.5.7",
     "eslint-plugin-react-hooks": "^7.1.1",
+    "fast-check": "^4.11.0",
     "identity-obj-proxy": "^3.0.0",
     "jest": "^30.5.2",
     "jest-environment-jsdom": "^30.5.2",
     "msw": "~2.11.0",
     "prettier": "^3.10.1",
+    "sharp": "^0.35.6",
     "ts-node": "^10.9.2",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.74.0",
