@@ -1,0 +1,38 @@
+/* Placeholder bars inside a card. The card box itself comes from ProductCard.module.css. */
+.bar {
+  display: block;
+  height: 1rem;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+.barWide {
+  width: 80%;
+}
+
+.barShort {
+  width: 45%;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
