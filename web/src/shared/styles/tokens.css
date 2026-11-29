@@ -22,6 +22,7 @@
 
   --touch-target: 44px;
   --motion-duration: 240ms;
+  --duration-sheet: 250ms;
 }
 
 /* Users who prefer reduced motion get no transitions or animations. Components read
@@ -29,6 +30,7 @@
 @media (prefers-reduced-motion: reduce) {
   :root {
     --motion-duration: 0ms;
+    --duration-sheet: 0ms;
   }
 
   *,

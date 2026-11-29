@@ -1,0 +1,10 @@
+/* Pinned to the right edge of the card number input. The input reserves room for it. */
+.logo {
+  position: absolute;
+  top: 50%;
+  right: var(--space-2);
+  transform: translateY(-50%);
+  width: 40px;
+  height: auto;
+  pointer-events: none;
+}

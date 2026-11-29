@@ -1,0 +1,202 @@
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useAppDispatch, useAppSelector } from '../../../app/hooks';
+import { describeApiError } from '../../../shared/api/error-messages';
+import type { CustomerDraft, DeliveryDraft } from '../../../shared/api/types';
+import {
+  closeCardModal,
+  updateCustomerField,
+  updateDeliveryField,
+  type CustomerFieldUpdate,
+  type DeliveryFieldUpdate,
+  type SubmitError,
+} from '../checkout-slice';
+import { submitCardModal } from '../checkout-thunks';
+import { detectBrand } from '../validators/card-brand';
+import { cardDigits } from '../validators/card-mask';
+import type { YearMonth } from '../validators/expiry';
+import {
+  FIELD_ORDER,
+  fieldInputId,
+  firstInvalidField,
+  formatCardInput,
+  splitExpiry,
+  validateForm,
+  type CardValues,
+  type FieldName,
+} from '../validators/form-errors';
+import { CardSection } from './CardSection';
+import { DeliverySection } from './DeliverySection';
+import { FocusTrap } from './FocusTrap';
+import styles from './CardModal.module.css';
+
+const EMPTY_CARD: CardValues = { number: '', holder: '', expiry: '', cvc: '' };
+const TITLE_ID = 'card-modal-title';
+
+// Messages for a failed submit. The provider text is never shown: 422 has a fixed message.
+function describeSubmitError(error: SubmitError): string {
+  if (error === 'provider-rejected') {
+    return 'Revisa los datos de tu tarjeta.';
+  }
+  if (error === 'provider-error') {
+    return 'No pudimos validar tu tarjeta. Intenta de nuevo.';
+  }
+  return describeApiError(error);
+}
+
+function currentMonth(): YearMonth {
+  const now = new Date();
+  return { year: now.getFullYear(), month: now.getMonth() + 1 };
+}
+
+function activeHtmlElement(): HTMLElement | null {
+  const active = document.activeElement;
+  return active instanceof HTMLElement ? active : null;
+}
+
+// Card modal of step 2. Card data lives only in this component's state. It is handed to
+// submitCardModal on submit and is never written to Redux, storage or logs. Customer and delivery
+// data are stored in Redux as the user types.
+export function CardModal() {
+  const dispatch = useAppDispatch();
+  const customer = useAppSelector((state) => state.checkout.customer);
+  const delivery = useAppSelector((state) => state.checkout.delivery);
+  const submit = useAppSelector((state) => state.checkout.submit);
+
+  const [card, setCard] = useState<CardValues>(EMPTY_CARD);
+  const [installments, setInstallments] = useState(1);
+  const [touched, setTouched] = useState<ReadonlySet<FieldName>>(() => new Set());
+  // The element that had focus when the modal opened, usually the "Comprar" button.
+  const [opener] = useState(activeHtmlElement);
+  const numberRef = useRef<HTMLInputElement>(null);
+
+  const isPending = submit.status === 'pending';
+  const errors = validateForm({ card, customer, delivery }, currentMonth());
+  const errorFor = (name: FieldName): string | undefined =>
+    touched.has(name) ? errors[name] : undefined;
+  const brand = detectBrand(cardDigits(card.number));
+
+  useEffect(() => {
+    numberRef.current?.focus();
+    return () => {
+      if (opener?.isConnected) {
+        opener.focus();
+      }
+    };
+  }, [opener]);
+
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, []);
+
+  function touch(name: FieldName): void {
+    setTouched((previous) => new Set(previous).add(name));
+  }
+
+  function changeCard(field: keyof CardValues, raw: string): void {
+    setCard((previous) => ({ ...previous, [field]: formatCardInput(field, raw) }));
+  }
+
+  function changeCustomer(field: keyof CustomerDraft, value: string): void {
+    dispatch(updateCustomerField({ field, value } as CustomerFieldUpdate));
+  }
+
+  function changeDelivery(field: keyof DeliveryDraft, value: string): void {
+    dispatch(updateDeliveryField({ field, value } as DeliveryFieldUpdate));
+  }
+
+  function close(): void {
+    dispatch(closeCardModal());
+  }
+
+  function handleKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
+    if (event.key === 'Escape') {
+      close();
+    }
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault();
+    if (isPending) {
+      return;
+    }
+    const first = firstInvalidField(errors);
+    if (first !== undefined) {
+      setTouched(new Set(FIELD_ORDER));
+      document.getElementById(fieldInputId(first))?.focus();
+      return;
+    }
+    const { expMonth, expYear } = splitExpiry(card.expiry);
+    await dispatch(
+      submitCardModal(
+        { number: cardDigits(card.number), cvc: card.cvc, expMonth, expYear, holder: card.holder },
+        { customer, installments },
+      ),
+    );
+    // Whatever the answer, the CVC is never kept. Number and expiry stay for a correction.
+    setCard((previous) => ({ ...previous, cvc: '' }));
+  }
+
+  return (
+    <div className={styles.overlay}>
+      <FocusTrap
+        className={styles.dialog}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={TITLE_ID}
+        onKeyDown={handleKeyDown}
+      >
+        <header className={styles.header}>
+          <h2 id={TITLE_ID} className={styles.title}>
+            Datos de pago y entrega
+          </h2>
+          <button type="button" className={styles.close} aria-label="Cerrar" onClick={close}>
+            ×
+          </button>
+        </header>
+
+        <form className={styles.form} noValidate onSubmit={handleSubmit} aria-busy={isPending}>
+          <CardSection
+            card={card}
+            brand={brand}
+            installments={installments}
+            errorFor={errorFor}
+            numberRef={numberRef}
+            onCardChange={changeCard}
+            onBlur={touch}
+            onInstallmentsChange={setInstallments}
+          />
+
+          <DeliverySection
+            customer={customer}
+            delivery={delivery}
+            errorFor={errorFor}
+            onCustomerChange={changeCustomer}
+            onDeliveryChange={changeDelivery}
+            onBlur={touch}
+          />
+
+          {submit.status === 'error' && submit.error !== null ? (
+            <p role="alert" className={styles.submitError}>
+              {describeSubmitError(submit.error)}
+            </p>
+          ) : null}
+
+          <button type="submit" className={styles.submit} disabled={isPending}>
+            {isPending ? (
+              <>
+                <span className={styles.spinner} aria-hidden="true" />
+                Validando tu tarjeta…
+              </>
+            ) : (
+              'Continuar'
+            )}
+          </button>
+        </form>
+      </FocusTrap>
+    </div>
+  );
+}
