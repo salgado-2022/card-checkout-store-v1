@@ -5,6 +5,9 @@
   box-sizing: border-box;
 }
 
+/* overflow-x is set on html only. html propagates it to the viewport, so the page gets no scroll
+   container of its own. On body it would create one, which breaks position: sticky and scrolling
+   on iOS Safari. `hidden` is the fallback for Safari before 16, which ignores `clip`. */
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
@@ -16,8 +19,6 @@ body {
   margin: 0;
   min-width: 0;
   max-width: 100%;
-  overflow-x: hidden;
-  overflow-x: clip;
   font-family:
     system-ui,
     -apple-system,
@@ -27,7 +28,7 @@ body {
     Arial,
     sans-serif;
   color: var(--color-text);
-  background-color: var(--color-bg);
+  background-color: var(--color-page-bg);
   line-height: 1.5;
   overflow-wrap: break-word;
 }
