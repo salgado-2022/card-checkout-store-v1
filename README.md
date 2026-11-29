@@ -190,7 +190,7 @@ Accepted risk: `GET /customers/:id` and `GET /deliveries/:id` return personal da
 
 | Project | Tests | Statements | Branches | Functions | Lines |
 |---|---|---|---|---|---|
-| API (`api/`) | 1,867 | 99.93% | 96.11% | 100% | 99.93% |
+| API (`api/`) | 1,870 | 99.93% | 96.11% | 100% | 99.93% |
 | Web (`web/`) | 809 | 98.84% | 98.00% | 99.07% | 99.58% |
 
 CI fails if any metric drops below 80% in either project.
