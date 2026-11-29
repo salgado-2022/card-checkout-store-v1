@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { fieldInputId, type FieldName } from '../validators/form-errors';
+import fieldStyles from '../../../shared/ui/field.module.css';
 import { FieldError } from './FieldError';
 import styles from './FormFields.module.css';
 
@@ -19,6 +20,11 @@ export function fieldA11y(name: FieldName, error: string | undefined): FieldA11y
   };
 }
 
+// Adds the shared red border class to a control that has an error.
+export function controlClassName(base: string, error: string | undefined): string {
+  return error === undefined ? base : `${base} ${fieldStyles.invalid}`;
+}
+
 export interface FormFieldProps {
   readonly name: FieldName;
   readonly label: string;
@@ -30,7 +36,7 @@ export interface FormFieldProps {
 export function FormField({ name, label, error, children }: FormFieldProps) {
   return (
     <div className={styles.field}>
-      <label className={styles.label} htmlFor={fieldInputId(name)}>
+      <label className={fieldStyles.label} htmlFor={fieldInputId(name)}>
         {label}
       </label>
       {children}

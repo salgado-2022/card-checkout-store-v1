@@ -7,13 +7,22 @@
 
 .title {
   margin: 0;
-  font-size: 1.125rem;
-  font-weight: 700;
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
 }
 
 .subtitle {
   margin: var(--space-2) 0 0;
   font-size: 0.9375rem;
-  font-weight: 700;
+  font-weight: var(--font-weight-bold);
   color: var(--color-text-muted);
+}
+
+/* City and department share a row when two columns of at least 12 rem fit the section. Below that
+   width they stack, so no field gets narrower than 12 rem and nothing overflows at 320 px. */
+.row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--space-3);
+  min-width: 0;
 }

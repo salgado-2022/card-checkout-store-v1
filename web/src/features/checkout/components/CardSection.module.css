@@ -7,8 +7,8 @@
 
 .title {
   margin: 0;
-  font-size: 1.125rem;
-  font-weight: 700;
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
 }
 
 /* Expiry and CVC sit side by side. Each column can shrink, so nothing overflows at 320 px. */
@@ -19,8 +19,12 @@
   min-width: 0;
 }
 
-/* The brand logo is positioned against this wrapper, which wraps only the number input. */
+/* The brand logo is positioned against this wrapper. The input reserves room for the logo. */
 .brandWrap {
   position: relative;
   min-width: 0;
+}
+
+.brandWrap > input {
+  padding-right: 56px;
 }
