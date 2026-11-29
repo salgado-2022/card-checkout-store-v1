@@ -45,7 +45,7 @@ web/src/
     transaction/
       transaction-slice.ts     # NEW: transaction id, status, amounts, card summary, pollState,
                                 #      Payment_Attempt (key + body, memory only)
-      transaction-thunks.ts    # NEW: payTransaction() (idempotent create+retry), pollOnce()
+      transaction-thunks.ts    # NEW: payTransaction() (idempotent create+retry), nextPollOutcome() + startPolling()
       components/SummaryScreen.tsx, StatusScreen.tsx, Countdown.tsx
   shared/
     api/
@@ -164,39 +164,67 @@ Plain reducers: `setStep`, `updateCustomerField`, `updateDeliveryField`, `openEd
 **`checkout-thunks.ts` — `submitCardModal(card, form)`**: the HU-06 orchestration, built as a sequential `ResultAsync` chain so the whole flow is one `Result` with no `throw`. Card_Data is a plain argument (`CardData`: number, cvc, expMonth, expYear, holder) held by `CardModal` in component state (`useState`). It is passed to the thunk call, handed to `tokenizeCard` and dropped when the thunk returns. It is never placed in an action payload, the Redux state, `localStorage` or a log (Requirement 8.5, 8.10).
 
 ```typescript
-type SubmitError =
-  | { kind: 'validation' } // never reaches here; the component blocks submit first
-  | { kind: 'provider-rejected' }       // provider 422 -> "Revisa los datos de tu tarjeta"
-  | { kind: 'provider-error' }          // any other tokenization failure
-  | { kind: 'api'; error: ApiError };   // acceptance-tokens / fees / customers failure
+// Same shape as the slice: ApiError comes through untouched, the two provider cases are strings.
+type SubmitError = ApiError | 'provider-rejected' | 'provider-error';
+// provider-rejected: tokenization answered 422 -> "Revisa los datos de tu tarjeta"
+// provider-error:    any other tokenization failure, or a missing config or unknown brand
 
-// `card` is an argument only. Actions dispatched below carry the token, tokens, fees and customer id, never `card`.
-export function submitCardModal(card: CardData, form: { customer: CustomerDraft; installments: number }) {
-  return (dispatch: AppDispatch, getState: () => RootState): Promise<Result<void, SubmitError>> => {
-    dispatch(checkoutSlice.actions.submitStarted());
-    return tokenizeCard(card, getConfig(getState()))
-      .mapErr<SubmitError>((e) => (e.kind === 'rejected' ? { kind: 'provider-rejected' } : { kind: 'provider-error' }))
+// The thunk receives the validated AppConfig as the thunk extra argument (undefined only in tests
+// that build a store without a config). `card` is an argument only. Actions dispatched below carry
+// the token, tokens, fees, customer id, card summary and installments, never `card`.
+export function submitCardModal(
+  card: CardData,
+  form: { customer: CustomerDraft; installments: number },
+): ThunkAction<Promise<Result<void, SubmitError>>, RootState, AppConfig | undefined, UnknownAction> {
+  return (dispatch, getState, config) => {
+    dispatch(submitStarted());
+    const number = cardDigits(card.number); // digits only, spaces from the input mask removed
+    const brand = detectBrand(number);
+    const lastFour = lastFourDigits(number);
+    if (config === undefined || brand === null) {
+      dispatch(submitFailed('provider-error')); // no request is made
+      return Promise.resolve(err('provider-error'));
+    }
+    const isStillPending = () => getState().checkout.submit.status === 'pending';
+    return tokenizeCard({ ...card, number }, config)
+      .map(({ token }) => token)
+      .mapErr((e): SubmitError => (e.kind === 'rejected' ? 'provider-rejected' : 'provider-error'))
       .andThen((cardToken) =>
         ResultAsync.combine([
-          endpoints.getAcceptanceTokens().mapErr<SubmitError>((error) => ({ kind: 'api', error })),
-          endpoints.getFees().mapErr<SubmitError>((error) => ({ kind: 'api', error })),
-          endpoints
-            .upsertCustomer(form.customer)
-            .mapErr<SubmitError>((error) => ({ kind: 'api', error })),
-        ]).map(([acceptanceTokens, fees, customer]) => ({ cardToken, acceptanceTokens, fees, customer })),
+          endpoints.getAcceptanceTokens(),
+          endpoints.getFees(),
+          endpoints.upsertCustomer(form.customer),
+        ]).map(([acceptanceTokens, fees, customer]) => ({
+          cardToken, acceptanceTokens, fees, customerId: customer.id,
+        })),
       )
-      .map((result) => {
-        dispatch(checkoutSlice.actions.submitSucceeded(result)); // stores token+tokens+fees+customerId, step -> 3
-        dispatch(transactionSlice.actions.attemptReset());        // a new Card_Token starts a new Payment_Attempt
-      })
-      .mapErr((error) => {
-        dispatch(checkoutSlice.actions.submitFailed(error));
-        return error;
-      })
-      .match(ok, err); // returns the Result for the caller (component shows no toast on success, only navigates)
+      .match(
+        (result) => {
+          if (isStillPending()) {
+            dispatch(submitSucceeded({
+              cardToken: result.cardToken,
+              acceptanceTokens: result.acceptanceTokens,
+              fees: result.fees,
+              customerId: result.customerId,
+              cardSummary: { brand, lastFour },
+              installments: form.installments,
+            })); // step -> 3
+            dispatch(attemptReset()); // a new Card_Token starts a new Payment_Attempt
+          }
+          return ok<void, SubmitError>(undefined);
+        },
+        (error) => {
+          if (isStillPending()) {
+            dispatch(submitFailed(error));
+          }
+          return err<void, SubmitError>(error);
+        },
+      );
   };
 }
 ```
+
+**Late responses.** If the user closes the modal while the submit runs, `closeCardModal` sets `submit.status` back to `idle`. When the chain settles, the thunk checks `submit.status === 'pending'` before dispatching anything. If it is not pending, it returns the `Result` without `submitSucceeded`, `submitFailed` or `attemptReset`, so a late answer never moves the app to step 3 or resets the Payment_Attempt.
 
 `CardModal` clears all its own `useState` card values when the thunk resolves successfully and on unmount, so nothing sensitive outlives the modal. After a failed submit it clears only the CVC and keeps number, expiry and holder so the user can correct them. `tokenizeCard` is called **before** the acceptance-tokens/fees/customer calls so Card_Data reaches only the provider host and is already out of scope by the time any of our own API calls run. A re-submit after "Editar" (Requirement 8.9) or after the 502 recovery (Section 6) goes through this same thunk, so it always tokenizes again and refetches acceptance tokens and fees.
 
@@ -457,60 +485,71 @@ Outcomes after the loop:
 - `insufficient-stock`: Summary_Screen shows the stock message; the attempt is kept but a return to Step 1 and a new selection goes through `submitCardModal`, which resets it.
 - `provider-error` (502 `PAYMENT_PROVIDER_ERROR`): the Summary_Screen shows the Spanish message and "Intentar de nuevo". That button dispatches `restartAfterProviderError()` (Section 2): Step 2, product, quantity, Customer_Data and Delivery_Data kept, Card_Token and Acceptance_Tokens (and Fees) discarded, `attempt` reset, and the Card_Modal asks again for the card. The next `submitCardModal` re-tokenizes and refetches acceptance tokens and fees; the next `payTransaction()` finds `attempt === null` and mints a new key (Requirement 10.8).
 
+Implementation notes for `payTransaction()` and `retryPendingCreate()` (these refine the sketch above; the code is the reference):
+- **Currency guard.** After every `await`, the thunk compares `getState().transaction.attempt?.key` with the key it started with (by key, not by object reference). If they differ (`clearCheckout`, `restartAfterProviderError`, `restartAfterResult` or `attemptReset` ran meanwhile), it returns the result without dispatching anything, so a late response never changes `id`, `step` or `pay`. `attemptCreate` receives an `isCurrent()` callback and checks it after each `wait`, so it never resends after a reset.
+- **Error shapes.** `PayFailure` is `ApiError | 'provider-error' | 'insufficient-stock'`. `409 INSUFFICIENT_STOCK` stays the original `ApiError` (the screen reads `details`). Exhausted unknown-outcome retries become `{ kind: 'network' }`. An exhausted 409 in progress becomes `payStuck`.
+- **Incomplete state.** If the body cannot be built (missing product, customer, token or acceptance tokens), the thunk dispatches `payFailed('provider-error')`, sends nothing and creates no attempt or key.
+- **`retryPendingCreate()`.** It sends the stored attempt once. A definite failure (stock, 502, envelope error) dispatches `payFailed` and `setStep(3)`, because the stuck screen cannot show it. It does nothing when `attempt` is `null`, a transaction id exists, or `pay` is pending.
+- **Body.** `addressLine2` and `postalCode` are omitted when empty or blank. The body has no amount property.
+- **Double press.** `payStarted` runs synchronously before the first `await`, so a second press sees `pay.status === 'pending'` and returns. "Editar" on the Summary_Screen is disabled while `pay` is pending, so no second key can be created for the same payment.
+
 The key lives in `transaction.attempt` until `attemptReset` clears it: a successful `submitCardModal` (new Card_Token), `restartAfterProviderError`, `restartAfterResult` ("Intentar de nuevo" on the Status_Screen) or `clearCheckout` ("Volver a la tienda" and the countdown). The transaction slice handles the three checkout actions with `extraReducers`, so the reset needs no second dispatch from the component.
 
-### 7. Polling (`transaction-thunks.ts` — `pollOnce()` / `startPolling()`)
+### 7. Polling (`transaction-thunks.ts` — `nextPollOutcome()` / `startPolling()`)
 
 The scheduling (timers, cancellation) is kept separate from the pure decision of "what does this sequence of poll results mean", so the decision logic is unit- and property-testable without fake timers:
 
 ```typescript
-export type PollOutcome =
-  | { kind: 'final'; status: FinalStatus }
-  | { kind: 'continue' }
-  | { kind: 'stuck' }      // 30th poll still PENDING
-  | { kind: 'not-found' };  // stop immediately, show error variant
+export type PollDecision =
+  | { kind: 'final'; detail: TransactionDetailResponse }
+  | { kind: 'continue'; detail?: TransactionDetailResponse }
+  | { kind: 'stuck'; detail?: TransactionDetailResponse }  // 30th poll still PENDING (or failed)
+  | { kind: 'not-found' };                                 // stop immediately, show error variant
 
 // Pure reducer over one poll result given how many polls have already run. No I/O.
 // Only a 404 TRANSACTION_NOT_FOUND stops early. Network errors, HTTP 5xx and HTTP 429 TOO_MANY_REQUESTS
 // count as one poll and polling continues, up to the 30th poll (Requirement 11.6).
-export function nextPollOutcome(result: Result<TransactionDetail, ApiError>, pollsSoFar: number): PollOutcome {
-  const polls = pollsSoFar + 1;
-  const exhausted = polls >= MAX_POLLS;
-  return result.match(
-    (transaction) => (isFinalStatus(transaction.status) ? { kind: 'final', status: transaction.status } : exhausted ? { kind: 'stuck' } : { kind: 'continue' }),
-    (error) => {
-      if (isCode(error, 404, 'TRANSACTION_NOT_FOUND')) return { kind: 'not-found' };
-      // network | 5xx | 429 TOO_MANY_REQUESTS | any other failure: one counted poll, keep going
-      return exhausted ? { kind: 'stuck' } : { kind: 'continue' };
-    },
-  );
+export function nextPollOutcome(result: Result<TransactionDetailResponse, ApiError>, pollsSoFar: number): PollDecision {
+  const exhausted = pollsSoFar + 1 >= MAX_POLLS;
+  if (result.isOk()) {
+    const detail = result.value;
+    if (isFinalStatus(detail.status)) return { kind: 'final', detail };
+    return exhausted ? { kind: 'stuck', detail } : { kind: 'continue', detail };
+  }
+  if (isCode(result.error, 404, 'TRANSACTION_NOT_FOUND')) return { kind: 'not-found' };
+  // network | 5xx | 429 TOO_MANY_REQUESTS | any other failure: one counted poll, keep going
+  return exhausted ? { kind: 'stuck' } : { kind: 'continue' };
 }
 ```
+`startPolling(transactionId, signal, options?)` is a thunk that takes an `AbortSignal` created per mount and keeps no module-level state. `options.delay` (default `abortableDelay`) replaces the wait between polls, so tests can run without timers. `abortableDelay(ms, signal)` owns the only `setTimeout` handle of a cycle: it clears it and resolves as soon as the signal aborts, so no timer survives an abort. `StatusScreen`'s `useEffect` cleanup calls `controller.abort()`, and the loop checks the signal after every await, before dispatching a late response (Requirement 11.8). A signal that is already aborted on entry dispatches nothing, not even `pollStarted`. The promise never rejects.
 
-`startPolling(transactionId)` is a thunk that owns one `setTimeout` handle in a module-level `WeakMap` keyed by an `AbortController` created per mount; `StatusScreen`'s `useEffect` cleanup calls `controller.abort()`, which `startPolling`'s loop checks before dispatching a late response (Requirement 11.8):
-
+The first GET is sent immediately, then one every `POLL_INTERVAL_MS`. The thunk dispatches `pollStarted()` (pollState `polling`), `pollTicked(detail?)` after each `continue` (the slice stores the detail when present), and `pollSettled({ outcome, detail? })` with `outcome` `'final' | 'stuck' | 'not-found'` once the cycle ends:
 ```typescript
-export function startPolling(transactionId: string, signal: AbortSignal) {
+export function startPolling(transactionId: string, signal: AbortSignal, options: StartPollingOptions = {}) {
+  const delay = options.delay ?? abortableDelay;
   return async (dispatch: AppDispatch): Promise<void> => {
+    if (signal.aborted) return;
+    dispatch(pollStarted());
     let polls = 0;
     while (!signal.aborted) {
       const result = await endpoints.getTransaction(transactionId);
       if (signal.aborted) return;
-      const outcome = nextPollOutcome(result, polls);
+      const decision = nextPollOutcome(result, polls);
       polls += 1;
-      if (outcome.kind === 'continue') {
-        dispatch(transactionSlice.actions.pollTicked());
+      if (decision.kind === 'continue') {
+        dispatch(pollTicked(decision.detail));
         await delay(POLL_INTERVAL_MS, signal);
         continue;
       }
-      dispatch(transactionSlice.actions.pollSettled(outcome));
+      dispatch(pollSettled(decision.kind === 'not-found'
+        ? { outcome: 'not-found' }
+        : { outcome: decision.kind, detail: decision.detail }));
       return;
     }
   };
 }
 ```
-
-`MAX_POLLS = 30`, `POLL_INTERVAL_MS = 2000` (Requirement 11.1, 11.2, 11.4). "Consultar de nuevo" (Requirement 11.5) dispatches a fresh `AbortController` and calls `startPolling` again with `polls` reset to 0.
+`MAX_POLLS = 30`, `POLL_INTERVAL_MS = 2000` (Requirement 11.1, 11.2, 11.4). "Consultar de nuevo" (Requirement 11.5) dispatches a fresh `AbortController` and calls `startPolling` again; `polls` is local to the call, so it starts at 0.
 
 ### 8. CSP compatibility
 
