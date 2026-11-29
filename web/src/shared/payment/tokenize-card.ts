@@ -1,5 +1,6 @@
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 import type { AppConfig } from '../../app/config';
+import { withRequestTimeout } from '../api/request-signal';
 
 // Card data as typed in the modal. This module is the only one that reads these fields.
 export interface CardData {
@@ -28,10 +29,14 @@ function isTokenBody(value: unknown): value is TokenBody {
 
 // Sends the card straight to the payment host with the public key and returns the card token.
 // Card data is only placed in the request body, never in the URL or in any error value.
+// The request timeout and the optional caller `signal` are combined. A timeout or an abort maps to
+// `network`, the same as any other failure before a response arrives.
 export function tokenizeCard(
   card: CardData,
   config: Pick<AppConfig, 'paymentApiUrl' | 'paymentPublicKey'>,
+  signal?: AbortSignal,
 ): ResultAsync<{ token: string }, TokenizeError> {
+  const requestSignal = withRequestTimeout(signal);
   return ResultAsync.fromPromise(
     fetch(`${config.paymentApiUrl}/tokens/cards`, {
       method: 'POST',
@@ -46,6 +51,7 @@ export function tokenizeCard(
         exp_year: card.expYear,
         card_holder: card.holder,
       }),
+      signal: requestSignal,
     }),
     (): TokenizeError => ({ kind: 'network' }),
   ).andThen((response) => {
@@ -55,8 +61,10 @@ export function tokenizeCard(
     if (!response.ok) {
       return errAsync<{ token: string }, TokenizeError>({ kind: 'unexpected' });
     }
+    // A timeout or abort while the body is read is a network failure. Any other parse failure is
+    // an unexpected response.
     return ResultAsync.fromPromise(response.json(), (): TokenizeError => ({
-      kind: 'unexpected',
+      kind: requestSignal.aborted ? 'network' : 'unexpected',
     })).andThen((body: unknown) =>
       isTokenBody(body)
         ? okAsync<{ token: string }, TokenizeError>({ token: body.data.id })

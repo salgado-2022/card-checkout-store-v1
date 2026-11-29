@@ -1,7 +1,8 @@
 import { err, ok, Result, ResultAsync } from 'neverthrow';
 import { getEnv } from './env';
+import { withRequestTimeout } from './request-signal';
 
-// Used when VITE_API_BASE is not set. It matches the value the build sets in every environment.
+// Used when VITE_API_BASE is missing or blank. It matches the value the build sets in every environment.
 const DEFAULT_API_BASE = '/api/v1';
 
 export type ApiError =
@@ -13,6 +14,8 @@ export interface ApiRequestOptions {
   method?: 'GET' | 'POST';
   body?: unknown;
   headers?: Record<string, string>;
+  // Optional caller cancellation. It combines with the request timeout.
+  signal?: AbortSignal;
 }
 
 const toNetworkError = (): ApiError => ({ kind: 'network' });
@@ -41,8 +44,8 @@ export function apiRequest<T>(
   path: string,
   options: ApiRequestOptions = {},
 ): ResultAsync<T, ApiError> {
-  const { method = 'GET', body, headers } = options;
-  const url = `${getEnv('VITE_API_BASE') ?? DEFAULT_API_BASE}${path}`;
+  const { method = 'GET', body, headers, signal } = options;
+  const url = `${getEnv('VITE_API_BASE')?.trim() || DEFAULT_API_BASE}${path}`;
   const init: RequestInit = {
     method,
     headers: {
@@ -51,6 +54,7 @@ export function apiRequest<T>(
       ...headers,
     },
     body: body === undefined ? undefined : JSON.stringify(body),
+    signal: withRequestTimeout(signal),
   };
 
   return ResultAsync.fromPromise(fetch(url, init), toNetworkError).andThen((response) =>

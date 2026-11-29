@@ -80,6 +80,16 @@ describe('loadConfig', () => {
     expect(result._unsafeUnwrap().apiBase).toBe('/api/v1');
   });
 
+  it('defaults VITE_API_BASE to /api/v1 when it only has spaces', () => {
+    const result = loadConfig({
+      VITE_API_BASE: '   ',
+      VITE_PAYMENT_API_URL: PAYMENT_API_URL,
+      VITE_PAYMENT_PUBLIC_KEY: PAYMENT_PUBLIC_KEY,
+    });
+
+    expect(result._unsafeUnwrap().apiBase).toBe('/api/v1');
+  });
+
   it('reads the Vite environment when no source is passed', () => {
     setViteEnv({
       VITE_PAYMENT_API_URL: PAYMENT_API_URL,
@@ -99,6 +109,92 @@ describe('loadConfig', () => {
     expect(loadConfig()._unsafeUnwrapErr()).toEqual({
       kind: 'missing-env',
       name: 'VITE_PAYMENT_API_URL',
+    });
+  });
+
+  it.each(['   ', '\t\n'])('treats a payment URL of only whitespace (%j) as missing', (value) => {
+    const result = loadConfig({
+      VITE_PAYMENT_API_URL: value,
+      VITE_PAYMENT_PUBLIC_KEY: PAYMENT_PUBLIC_KEY,
+    });
+
+    expect(result._unsafeUnwrapErr()).toEqual({
+      kind: 'missing-env',
+      name: 'VITE_PAYMENT_API_URL',
+    });
+  });
+
+  it('treats a public key of only spaces as missing', () => {
+    const result = loadConfig({
+      VITE_PAYMENT_API_URL: PAYMENT_API_URL,
+      VITE_PAYMENT_PUBLIC_KEY: '   ',
+    });
+
+    expect(result._unsafeUnwrapErr()).toEqual({
+      kind: 'missing-env',
+      name: 'VITE_PAYMENT_PUBLIC_KEY',
+    });
+  });
+
+  it('rejects a payment URL that uses http', () => {
+    const result = loadConfig({
+      VITE_PAYMENT_API_URL: 'http://payment.example.test',
+      VITE_PAYMENT_PUBLIC_KEY: PAYMENT_PUBLIC_KEY,
+    });
+
+    expect(result._unsafeUnwrapErr()).toEqual({
+      kind: 'invalid-env',
+      name: 'VITE_PAYMENT_API_URL',
+    });
+  });
+
+  it.each([
+    ['credentials', 'https://user:pass@payment.example.test/v1'],
+    ['a query string', 'https://payment.example.test/v1?x=1'],
+    ['a fragment', 'https://payment.example.test/v1#x'],
+  ])('rejects a payment URL with %s', (_label, url) => {
+    const result = loadConfig({
+      VITE_PAYMENT_API_URL: url,
+      VITE_PAYMENT_PUBLIC_KEY: PAYMENT_PUBLIC_KEY,
+    });
+
+    expect(result._unsafeUnwrapErr()).toEqual({
+      kind: 'invalid-env',
+      name: 'VITE_PAYMENT_API_URL',
+    });
+  });
+
+  it('drops trailing slashes from the payment URL', () => {
+    const result = loadConfig({
+      VITE_PAYMENT_API_URL: 'https://payment.example.test/v1//',
+      VITE_PAYMENT_PUBLIC_KEY: PAYMENT_PUBLIC_KEY,
+    });
+
+    expect(result._unsafeUnwrap().paymentApiUrl).toBe('https://payment.example.test/v1');
+  });
+
+  it('rejects a payment URL that is not an absolute URL', () => {
+    const result = loadConfig({
+      VITE_PAYMENT_API_URL: 'payment.example.test/v1',
+      VITE_PAYMENT_PUBLIC_KEY: PAYMENT_PUBLIC_KEY,
+    });
+
+    expect(result._unsafeUnwrapErr()).toEqual({
+      kind: 'invalid-env',
+      name: 'VITE_PAYMENT_API_URL',
+    });
+  });
+
+  it('accepts an https payment URL and a public key, and trims surrounding spaces', () => {
+    const result = loadConfig({
+      VITE_PAYMENT_API_URL: `  ${PAYMENT_API_URL}  `,
+      VITE_PAYMENT_PUBLIC_KEY: ` ${PAYMENT_PUBLIC_KEY} `,
+    });
+
+    expect(result._unsafeUnwrap()).toEqual({
+      apiBase: '/api/v1',
+      paymentApiUrl: PAYMENT_API_URL,
+      paymentPublicKey: PAYMENT_PUBLIC_KEY,
     });
   });
 });
