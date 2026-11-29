@@ -1,4 +1,4 @@
-import styles from './FormFields.module.css';
+import fieldStyles from '../../../shared/ui/field.module.css';
 
 export interface FieldErrorProps {
   readonly id: string;
@@ -11,7 +11,7 @@ export function FieldError({ id, message }: FieldErrorProps) {
     return null;
   }
   return (
-    <p id={id} className={styles.error}>
+    <p id={id} className={fieldStyles.errorText}>
       {message}
     </p>
   );

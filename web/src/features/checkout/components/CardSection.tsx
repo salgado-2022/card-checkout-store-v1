@@ -1,12 +1,14 @@
 import type { RefObject } from 'react';
 import type { CardBrand } from '../../../shared/api/types';
+import fieldStyles from '../../../shared/ui/field.module.css';
 import type { CardValues, FieldName } from '../validators/form-errors';
 import { CardBrandLogo } from './CardBrandLogo';
-import { FormField, fieldA11y } from './FormField';
+import { FormField, controlClassName, fieldA11y } from './FormField';
 import formStyles from './FormFields.module.css';
 import styles from './CardSection.module.css';
 
 export const MAX_INSTALLMENTS = 36;
+
 const INSTALLMENT_OPTIONS = Array.from({ length: MAX_INSTALLMENTS }, (_, index) => index + 1);
 
 export interface CardSectionProps {
@@ -41,13 +43,12 @@ export function CardSection({
       <h3 id="card-section-title" className={styles.title}>
         Tarjeta
       </h3>
-
       <FormField name="number" label="Número de tarjeta" error={numberError}>
         <div className={styles.brandWrap}>
           <input
             {...fieldA11y('number', numberError)}
             ref={numberRef}
-            className={`${formStyles.input} ${formStyles.inputWithBrand}`}
+            className={controlClassName(fieldStyles.input, numberError)}
             type="text"
             inputMode="numeric"
             autoComplete="cc-number"
@@ -59,11 +60,10 @@ export function CardSection({
           {brand === null ? null : <CardBrandLogo brand={brand} />}
         </div>
       </FormField>
-
       <FormField name="holder" label="Nombre del titular" error={holderError}>
         <input
           {...fieldA11y('holder', holderError)}
-          className={formStyles.input}
+          className={controlClassName(fieldStyles.input, holderError)}
           type="text"
           autoComplete="cc-name"
           value={card.holder}
@@ -71,12 +71,11 @@ export function CardSection({
           onBlur={() => onBlur('holder')}
         />
       </FormField>
-
       <div className={styles.row}>
         <FormField name="expiry" label="Vencimiento (MM/AA)" error={expiryError}>
           <input
             {...fieldA11y('expiry', expiryError)}
-            className={formStyles.input}
+            className={controlClassName(fieldStyles.input, expiryError)}
             type="text"
             inputMode="numeric"
             autoComplete="cc-exp"
@@ -86,11 +85,10 @@ export function CardSection({
             onBlur={() => onBlur('expiry')}
           />
         </FormField>
-
         <FormField name="cvc" label="CVC" error={cvcError}>
           <input
             {...fieldA11y('cvc', cvcError)}
-            className={formStyles.input}
+            className={controlClassName(fieldStyles.input, cvcError)}
             type="password"
             inputMode="numeric"
             autoComplete="cc-csc"
@@ -101,14 +99,13 @@ export function CardSection({
           />
         </FormField>
       </div>
-
       <div className={formStyles.field}>
-        <label className={formStyles.label} htmlFor="field-installments">
+        <label className={fieldStyles.label} htmlFor="field-installments">
           Cuotas
         </label>
         <select
           id="field-installments"
-          className={formStyles.select}
+          className={fieldStyles.select}
           value={installments}
           onChange={(event) => onInstallmentsChange(Number(event.target.value))}
         >

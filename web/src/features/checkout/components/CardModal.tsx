@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import { useAppDispatch, useAppSelector } from '../../../app/hooks';
 import { describeApiError } from '../../../shared/api/error-messages';
 import type { CustomerDraft, DeliveryDraft } from '../../../shared/api/types';
+import { Button } from '../../../shared/ui/Button';
+import { Cross } from '../../../shared/ui/icons/Cross';
 import {
   closeCardModal,
   updateCustomerField,
@@ -43,14 +45,43 @@ function describeSubmitError(error: SubmitError): string {
   return describeApiError(error);
 }
 
+// Stops the page behind the modal from scrolling. overflow: hidden alone does not stop touch
+// scrolling on iOS Safari before 16, so the body is also fixed at the current offset. On unlock the
+// previous inline styles come back and the page scrolls to the saved offset again.
+function lockBodyScroll(): () => void {
+  const { style } = document.body;
+  const saved = {
+    overflow: style.overflow,
+    position: style.position,
+    top: style.top,
+    width: style.width,
+  };
+  const offset = window.scrollY;
+  style.overflow = 'hidden';
+  style.position = 'fixed';
+  style.top = `-${offset}px`;
+  style.width = '100%';
+  return () => {
+    style.overflow = saved.overflow;
+    style.position = saved.position;
+    style.top = saved.top;
+    style.width = saved.width;
+    if (offset > 0) {
+      window.scrollTo(0, offset);
+    }
+  };
+}
+
 function currentMonth(): YearMonth {
   const now = new Date();
   return { year: now.getFullYear(), month: now.getMonth() + 1 };
 }
 
+// The element focused when the modal opens. Null when focus is on the body, for example after the
+// summary's "Editar" control unmounted.
 function activeHtmlElement(): HTMLElement | null {
   const active = document.activeElement;
-  return active instanceof HTMLElement ? active : null;
+  return active instanceof HTMLElement && active !== document.body ? active : null;
 }
 
 // Card modal of step 2. Card data lives only in this component's state. It is handed to
@@ -77,20 +108,18 @@ export function CardModal() {
 
   useEffect(() => {
     numberRef.current?.focus();
+    // Requirement 5.8: focus returns to the opener. Without a connected opener, focus goes to the
+    // page main element so keyboard users do not lose their place.
     return () => {
       if (opener?.isConnected) {
         opener.focus();
+      } else {
+        document.querySelector<HTMLElement>('main')?.focus();
       }
     };
   }, [opener]);
 
-  useEffect(() => {
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = previousOverflow;
-    };
-  }, []);
+  useEffect(() => lockBodyScroll(), []);
 
   function touch(name: FieldName): void {
     setTouched((previous) => new Set(previous).add(name));
@@ -154,47 +183,51 @@ export function CardModal() {
             Datos de pago y entrega
           </h2>
           <button type="button" className={styles.close} aria-label="Cerrar" onClick={close}>
-            ×
+            <Cross />
           </button>
         </header>
 
         <form className={styles.form} noValidate onSubmit={handleSubmit} aria-busy={isPending}>
-          <CardSection
-            card={card}
-            brand={brand}
-            installments={installments}
-            errorFor={errorFor}
-            numberRef={numberRef}
-            onCardChange={changeCard}
-            onBlur={touch}
-            onInstallmentsChange={setInstallments}
-          />
+          <div className={styles.body}>
+            <CardSection
+              card={card}
+              brand={brand}
+              installments={installments}
+              errorFor={errorFor}
+              numberRef={numberRef}
+              onCardChange={changeCard}
+              onBlur={touch}
+              onInstallmentsChange={setInstallments}
+            />
 
-          <DeliverySection
-            customer={customer}
-            delivery={delivery}
-            errorFor={errorFor}
-            onCustomerChange={changeCustomer}
-            onDeliveryChange={changeDelivery}
-            onBlur={touch}
-          />
+            <DeliverySection
+              customer={customer}
+              delivery={delivery}
+              errorFor={errorFor}
+              onCustomerChange={changeCustomer}
+              onDeliveryChange={changeDelivery}
+              onBlur={touch}
+            />
+          </div>
 
-          {submit.status === 'error' && submit.error !== null ? (
-            <p role="alert" className={styles.submitError}>
-              {describeSubmitError(submit.error)}
-            </p>
-          ) : null}
+          <div className={styles.footer}>
+            {submit.status === 'error' && submit.error !== null ? (
+              <p role="alert" className={styles.submitError}>
+                {describeSubmitError(submit.error)}
+              </p>
+            ) : null}
 
-          <button type="submit" className={styles.submit} disabled={isPending}>
-            {isPending ? (
-              <>
-                <span className={styles.spinner} aria-hidden="true" />
-                Validando tu tarjeta…
-              </>
-            ) : (
-              'Continuar'
-            )}
-          </button>
+            <Button type="submit" variant="primary" className={styles.submit} disabled={isPending}>
+              {isPending ? (
+                <>
+                  <span className={styles.spinner} aria-hidden="true" />
+                  Validando tu tarjeta…
+                </>
+              ) : (
+                'Continuar'
+              )}
+            </Button>
+          </div>
         </form>
       </FocusTrap>
     </div>

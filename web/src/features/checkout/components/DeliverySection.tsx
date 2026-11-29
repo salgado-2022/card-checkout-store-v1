@@ -1,7 +1,8 @@
 import type { CustomerDraft, DeliveryDraft } from '../../../shared/api/types';
+import fieldStyles from '../../../shared/ui/field.module.css';
 import { COLOMBIA_DEPARTMENTS } from '../validators/departments';
 import type { FieldName } from '../validators/form-errors';
-import { FormField, fieldA11y } from './FormField';
+import { FormField, controlClassName, fieldA11y } from './FormField';
 import formStyles from './FormFields.module.css';
 import styles from './DeliverySection.module.css';
 
@@ -36,9 +37,7 @@ export function DeliverySection({
       <h3 id="delivery-section-title" className={styles.title}>
         Entrega
       </h3>
-
       <h4 className={styles.subtitle}>Datos del cliente</h4>
-
       <FormField
         name="customer.fullName"
         label="Nombre completo"
@@ -46,7 +45,7 @@ export function DeliverySection({
       >
         <input
           {...fieldA11y('customer.fullName', errorFor('customer.fullName'))}
-          className={formStyles.input}
+          className={controlClassName(fieldStyles.input, errorFor('customer.fullName'))}
           type="text"
           autoComplete="name"
           value={customer.fullName}
@@ -54,7 +53,6 @@ export function DeliverySection({
           onBlur={() => onBlur('customer.fullName')}
         />
       </FormField>
-
       <FormField
         name="customer.email"
         label="Correo electrónico"
@@ -62,7 +60,7 @@ export function DeliverySection({
       >
         <input
           {...fieldA11y('customer.email', errorFor('customer.email'))}
-          className={formStyles.input}
+          className={controlClassName(fieldStyles.input, errorFor('customer.email'))}
           type="email"
           inputMode="email"
           autoComplete="email"
@@ -71,11 +69,10 @@ export function DeliverySection({
           onBlur={() => onBlur('customer.email')}
         />
       </FormField>
-
       <FormField name="customer.phone" label="Celular" error={errorFor('customer.phone')}>
         <input
           {...fieldA11y('customer.phone', errorFor('customer.phone'))}
-          className={formStyles.input}
+          className={controlClassName(fieldStyles.input, errorFor('customer.phone'))}
           type="tel"
           inputMode="tel"
           autoComplete="tel"
@@ -84,14 +81,13 @@ export function DeliverySection({
           onBlur={() => onBlur('customer.phone')}
         />
       </FormField>
-
       <div className={formStyles.field}>
-        <label className={formStyles.label} htmlFor="field-customer-documentType">
+        <label className={fieldStyles.label} htmlFor="field-customer-documentType">
           Tipo de documento
         </label>
         <select
           id="field-customer-documentType"
-          className={formStyles.select}
+          className={fieldStyles.select}
           value={customer.documentType}
           onChange={(event) => onCustomerChange('documentType', event.target.value)}
         >
@@ -102,7 +98,6 @@ export function DeliverySection({
           ))}
         </select>
       </div>
-
       <FormField
         name="customer.documentNumber"
         label="Número de documento"
@@ -110,7 +105,7 @@ export function DeliverySection({
       >
         <input
           {...fieldA11y('customer.documentNumber', errorFor('customer.documentNumber'))}
-          className={formStyles.input}
+          className={controlClassName(fieldStyles.input, errorFor('customer.documentNumber'))}
           type="text"
           inputMode="text"
           autoComplete="off"
@@ -119,9 +114,7 @@ export function DeliverySection({
           onBlur={() => onBlur('customer.documentNumber')}
         />
       </FormField>
-
       <h4 className={styles.subtitle}>Dirección de entrega</h4>
-
       <FormField
         name="delivery.recipientName"
         label="Nombre de quien recibe"
@@ -129,7 +122,7 @@ export function DeliverySection({
       >
         <input
           {...fieldA11y('delivery.recipientName', errorFor('delivery.recipientName'))}
-          className={formStyles.input}
+          className={controlClassName(fieldStyles.input, errorFor('delivery.recipientName'))}
           type="text"
           autoComplete="off"
           value={delivery.recipientName}
@@ -137,7 +130,6 @@ export function DeliverySection({
           onBlur={() => onBlur('delivery.recipientName')}
         />
       </FormField>
-
       <FormField
         name="delivery.phone"
         label="Celular de quien recibe"
@@ -145,7 +137,7 @@ export function DeliverySection({
       >
         <input
           {...fieldA11y('delivery.phone', errorFor('delivery.phone'))}
-          className={formStyles.input}
+          className={controlClassName(fieldStyles.input, errorFor('delivery.phone'))}
           type="tel"
           inputMode="tel"
           autoComplete="off"
@@ -154,7 +146,6 @@ export function DeliverySection({
           onBlur={() => onBlur('delivery.phone')}
         />
       </FormField>
-
       <FormField
         name="delivery.addressLine1"
         label="Dirección"
@@ -162,7 +153,7 @@ export function DeliverySection({
       >
         <input
           {...fieldA11y('delivery.addressLine1', errorFor('delivery.addressLine1'))}
-          className={formStyles.input}
+          className={controlClassName(fieldStyles.input, errorFor('delivery.addressLine1'))}
           type="text"
           autoComplete="address-line1"
           value={delivery.addressLine1}
@@ -170,7 +161,6 @@ export function DeliverySection({
           onBlur={() => onBlur('delivery.addressLine1')}
         />
       </FormField>
-
       <FormField
         name="delivery.addressLine2"
         label="Complemento (opcional)"
@@ -178,7 +168,7 @@ export function DeliverySection({
       >
         <input
           {...fieldA11y('delivery.addressLine2', errorFor('delivery.addressLine2'))}
-          className={formStyles.input}
+          className={controlClassName(fieldStyles.input, errorFor('delivery.addressLine2'))}
           type="text"
           autoComplete="address-line2"
           value={delivery.addressLine2 ?? ''}
@@ -186,41 +176,40 @@ export function DeliverySection({
           onBlur={() => onBlur('delivery.addressLine2')}
         />
       </FormField>
-
-      <FormField name="delivery.city" label="Ciudad" error={errorFor('delivery.city')}>
-        <input
-          {...fieldA11y('delivery.city', errorFor('delivery.city'))}
-          className={formStyles.input}
-          type="text"
-          autoComplete="address-level2"
-          value={delivery.city}
-          onChange={(event) => onDeliveryChange('city', event.target.value)}
-          onBlur={() => onBlur('delivery.city')}
-        />
-      </FormField>
-
-      <FormField
-        name="delivery.department"
-        label="Departamento"
-        error={errorFor('delivery.department')}
-      >
-        <select
-          {...fieldA11y('delivery.department', errorFor('delivery.department'))}
-          className={formStyles.select}
-          autoComplete="address-level1"
-          value={delivery.department}
-          onChange={(event) => onDeliveryChange('department', event.target.value)}
-          onBlur={() => onBlur('delivery.department')}
+      <div className={styles.row}>
+        <FormField name="delivery.city" label="Ciudad" error={errorFor('delivery.city')}>
+          <input
+            {...fieldA11y('delivery.city', errorFor('delivery.city'))}
+            className={controlClassName(fieldStyles.input, errorFor('delivery.city'))}
+            type="text"
+            autoComplete="address-level2"
+            value={delivery.city}
+            onChange={(event) => onDeliveryChange('city', event.target.value)}
+            onBlur={() => onBlur('delivery.city')}
+          />
+        </FormField>
+        <FormField
+          name="delivery.department"
+          label="Departamento"
+          error={errorFor('delivery.department')}
         >
-          <option value="">Elige un departamento</option>
-          {COLOMBIA_DEPARTMENTS.map((department) => (
-            <option key={department} value={department}>
-              {department}
-            </option>
-          ))}
-        </select>
-      </FormField>
-
+          <select
+            {...fieldA11y('delivery.department', errorFor('delivery.department'))}
+            className={controlClassName(fieldStyles.select, errorFor('delivery.department'))}
+            autoComplete="address-level1"
+            value={delivery.department}
+            onChange={(event) => onDeliveryChange('department', event.target.value)}
+            onBlur={() => onBlur('delivery.department')}
+          >
+            <option value="">Elige un departamento</option>
+            {COLOMBIA_DEPARTMENTS.map((department) => (
+              <option key={department} value={department}>
+                {department}
+              </option>
+            ))}
+          </select>
+        </FormField>
+      </div>
       <FormField
         name="delivery.postalCode"
         label="Código postal (opcional)"
@@ -228,7 +217,7 @@ export function DeliverySection({
       >
         <input
           {...fieldA11y('delivery.postalCode', errorFor('delivery.postalCode'))}
-          className={formStyles.input}
+          className={controlClassName(fieldStyles.input, errorFor('delivery.postalCode'))}
           type="text"
           inputMode="numeric"
           autoComplete="postal-code"

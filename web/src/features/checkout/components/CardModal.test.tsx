@@ -86,6 +86,9 @@ beforeEach(() => {
 afterEach(() => {
   server.resetHandlers();
   document.body.style.overflow = '';
+  document.body.style.position = '';
+  document.body.style.top = '';
+  document.body.style.width = '';
 });
 
 afterAll(() => {
@@ -202,6 +205,32 @@ describe('CardModal', () => {
       await user.click(screen.getByRole('button', { name: 'Cerrar' }));
 
       expect(document.body.style.overflow).toBe('scroll');
+    });
+    it('fixes the body at the current offset under lock and scrolls back on close', async () => {
+      const user = userEvent.setup();
+      const scrollTo = jest.fn();
+      const originalScrollTo = window.scrollTo;
+      const originalScrollY = Object.getOwnPropertyDescriptor(window, 'scrollY');
+      Object.defineProperty(window, 'scrollY', { configurable: true, value: 240 });
+      window.scrollTo = scrollTo;
+      try {
+        renderModal();
+        await openModal(user);
+        expect(document.body.style.position).toBe('fixed');
+        expect(document.body.style.top).toBe('-240px');
+        expect(document.body.style.width).toBe('100%');
+        await user.click(screen.getByRole('button', { name: 'Cerrar' }));
+        expect(document.body.style.position).toBe('');
+        expect(document.body.style.top).toBe('');
+        expect(scrollTo).toHaveBeenCalledWith(0, 240);
+      } finally {
+        window.scrollTo = originalScrollTo;
+        if (originalScrollY === undefined) {
+          Reflect.deleteProperty(window, 'scrollY');
+        } else {
+          Object.defineProperty(window, 'scrollY', originalScrollY);
+        }
+      }
     });
 
     it('renders the saved customer and delivery data with the card fields empty', async () => {
@@ -649,7 +678,8 @@ describe('CardModal', () => {
       const stored = window.localStorage.getItem(STORAGE_KEY);
       expect(stored).not.toBeNull();
       expect(stored).not.toContain(VISA_NUMBER);
-      expect(stored).not.toContain(CARD_CVC);
+      // Matched as a quoted JSON value: the unquoted digits can appear inside the savedAt timestamp.
+      expect(stored).not.toContain(`"${CARD_CVC}"`);
       expect(stored).not.toContain(CARD_HOLDER);
       expect(JSON.stringify(store.getState())).not.toContain(VISA_NUMBER);
       expect(JSON.stringify(store.getState())).not.toContain(CARD_CVC);
