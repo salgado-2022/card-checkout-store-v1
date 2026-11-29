@@ -438,13 +438,26 @@ describe('CardModal', () => {
       ).toBeVisible();
     });
 
-    it('explains an empty card field when it is left blank', async () => {
+    it('shows no error when an empty field only loses focus', async () => {
       const user = userEvent.setup();
       renderModal();
       await openModal(user);
 
       await user.click(field('CVC'));
       await user.tab();
+
+      expect(screen.queryByText('Ingresa el CVC.')).toBeNull();
+      expect(field('CVC')).not.toHaveAttribute('aria-invalid', 'true');
+    });
+
+    it('explains an empty card field when the form is submitted', async () => {
+      const user = userEvent.setup();
+      renderModal();
+      await openModal(user);
+
+      await user.click(field('CVC'));
+      await user.tab();
+      await user.click(screen.getByRole('button', { name: 'Continuar' }));
 
       expect(screen.getByText('Ingresa el CVC.')).toBeVisible();
     });
@@ -480,14 +493,16 @@ describe('CardModal', () => {
       expect(store.getState().checkout.delivery.postalCode).toBe('050001');
     });
 
-    it('marks the department as required when it is not chosen', async () => {
+    it('marks the department as required on submit when it is not chosen', async () => {
       const user = userEvent.setup();
       renderModal(CUSTOMER, { ...DELIVERY, department: '' });
       await openModal(user);
 
       await user.click(field('Departamento'));
       await user.tab();
+      expect(screen.queryByText('Elige un departamento.')).toBeNull();
 
+      await user.click(screen.getByRole('button', { name: 'Continuar' }));
       expect(screen.getByText('Elige un departamento.')).toBeVisible();
     });
   });

@@ -71,7 +71,7 @@ export function SummaryScreen({ onPay }: SummaryScreenProps) {
       <div className={styles.band}>
         <div className={styles.bandInner}>
           <p className={styles.storeName}>
-            <StoreMark className={styles.storeMark} />
+            <StoreMark tone="inverse" className={styles.storeMark} />
             <span>{STORE_NAME}</span>
           </p>
           <div className={styles.productRow}>

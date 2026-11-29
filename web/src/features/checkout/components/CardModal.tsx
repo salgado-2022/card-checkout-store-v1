@@ -121,8 +121,25 @@ export function CardModal() {
 
   useEffect(() => lockBodyScroll(), []);
 
+  // A field shows its error after it loses focus only when the shopper typed something in it.
+  // Leaving an empty field shows nothing: "required" errors appear on submit, so tabbing through
+  // the form never paints every field red.
   function touch(name: FieldName): void {
+    if (fieldValue(name).trim() === '') {
+      return;
+    }
     setTouched((previous) => new Set(previous).add(name));
+  }
+
+  function fieldValue(name: FieldName): string {
+    if (name === 'number' || name === 'holder' || name === 'expiry' || name === 'cvc') {
+      return card[name];
+    }
+    const key = name.slice(name.indexOf('.') + 1);
+    const value = name.startsWith('customer.')
+      ? customer[key as keyof CustomerDraft]
+      : delivery[key as keyof DeliveryDraft];
+    return value ?? '';
   }
 
   function changeCard(field: keyof CardValues, raw: string): void {
