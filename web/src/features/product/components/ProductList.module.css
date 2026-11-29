@@ -1,8 +1,8 @@
-/* Auto-fill grid: one column on a 320 px screen, more columns as the container grows. Columns never
-   get narrower than 16 rem, and a column never exceeds its container, so nothing overflows. */
+/* Fluid grid: one column on a 320 px screen, more columns as the container grows. Columns are at
+   least 15 rem (240 px) wide, never wider than the container, and rows of cards share one height. */
 .list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
   gap: var(--space-4);
   margin: 0;
   padding: 0;
@@ -10,7 +10,9 @@
   min-width: 0;
 }
 
+/* Flex container so the card inside stretches to the full height of its grid row. */
 .item {
+  display: flex;
   min-width: 0;
 }
 

@@ -1,12 +1,14 @@
-/* One column on a phone (back link, image, purchase panel). From 40 rem up, the back link spans
-   the full width and the image and the purchase panel sit side by side, vertically centered. */
+/* One column on a phone: back link, image, description, purchase panel. From 40 rem the back link
+   spans the full width, the image fills the left column and the description and the purchase panel
+   stack in the right column. */
 .detail {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-areas:
     'back'
     'media'
-    'info';
+    'info'
+    'panel';
   gap: var(--space-4);
   min-width: 0;
 }
@@ -16,26 +18,37 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     grid-template-areas:
       'back back'
-      'media info';
-    align-items: center;
+      'media info'
+      'media panel';
+    align-content: start;
+    align-items: start;
     column-gap: var(--space-8);
   }
+}
+
+/* Text link style button. The selector is doubled so it wins over the Button base padding. */
+.detail .back {
+  grid-area: back;
+  justify-self: start;
+  padding-inline: var(--space-2);
+  font-size: var(--font-size-sm);
 }
 
 .media {
   grid-area: media;
   margin: 0;
-  width: 100%;
-  aspect-ratio: 1 / 1;
+  min-width: 0;
   overflow: hidden;
   border-radius: var(--radius-md);
   background-color: var(--color-surface);
 }
 
+/* Width drives the height through the square aspect ratio. */
 .image {
   display: block;
   width: 100%;
-  height: 100%;
+  height: auto;
+  aspect-ratio: 1 / 1;
   object-fit: cover;
 }
 
@@ -49,9 +62,16 @@
 
 .name {
   margin: 0;
-  font-size: 1.5rem;
-  line-height: 1.2;
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
+  line-height: var(--line-height-tight);
   overflow-wrap: anywhere;
+}
+
+@media (min-width: 40rem) {
+  .name {
+    font-size: var(--font-size-2xl);
+  }
 }
 
 .description {
@@ -60,15 +80,31 @@
   overflow-wrap: anywhere;
 }
 
+.panel {
+  grid-area: panel;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  box-sizing: border-box;
+  min-width: 0;
+  padding: var(--space-4);
+  background-color: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+}
+
+/* The unit price is the strongest text in the panel. */
 .price {
   margin: 0;
-  font-size: 1.25rem;
-  font-weight: 700;
+  font-size: var(--font-size-2xl);
+  font-weight: var(--font-weight-bold);
+  line-height: var(--line-height-tight);
+  overflow-wrap: anywhere;
 }
 
 .quantity {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
@@ -77,59 +113,36 @@
 .quantityValue {
   min-width: 3rem;
   text-align: center;
-  font-weight: 600;
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
 }
 
 .stepper {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--touch-target);
+  height: var(--touch-target);
   min-width: var(--touch-target);
   min-height: var(--touch-target);
-  font: inherit;
-  font-size: 1.25rem;
+  padding: 0;
+  font-size: var(--font-size-xl);
+  line-height: 1;
   color: var(--color-text);
   background-color: var(--color-bg);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-sm);
   cursor: pointer;
 }
 
 .stepper:disabled {
-  color: var(--color-text-muted);
+  color: var(--color-text-disabled);
   background-color: var(--color-surface);
+  border-color: var(--color-border);
   cursor: not-allowed;
 }
 
-.primary {
-  min-height: var(--touch-target);
-  padding: var(--space-2) var(--space-4);
-  font: inherit;
-  font-weight: 600;
-  color: var(--color-primary-contrast);
-  background-color: var(--color-primary);
-  border: 0;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-
-.primary:disabled {
-  color: var(--color-text-muted);
-  background-color: var(--color-border);
-  cursor: not-allowed;
-}
-
-.back {
-  grid-area: back;
-  justify-self: start;
-  align-self: start;
-  min-height: var(--touch-target);
-  padding: var(--space-2) var(--space-3);
-  font: inherit;
-  color: var(--color-primary);
-  background: none;
-  border: 0;
-  cursor: pointer;
-}
-
-.back:disabled {
-  color: var(--color-text-muted);
-  cursor: not-allowed;
+.buy {
+  width: 100%;
 }
