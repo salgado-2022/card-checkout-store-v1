@@ -1,12 +1,30 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ComponentType, type SVGProps } from 'react';
 import { useAppDispatch, useAppSelector, useAppStore } from '../../../app/hooks';
 import { clearCheckout, restartAfterResult } from '../../../app/session-actions';
+import { Button } from '../../../shared/ui/Button';
+import { Check } from '../../../shared/ui/icons/Check';
+import { Clock } from '../../../shared/ui/icons/Clock';
+import { Cross } from '../../../shared/ui/icons/Cross';
 import { maskedCardLabel } from '../../checkout/validators/card-mask';
 import { formatCop } from '../../checkout/validators/money-format';
 import { retryPendingCreate, startPolling } from '../transaction-thunks';
 import { Countdown } from './Countdown';
-import { statusMessage, statusViewKind, TITLES } from './status-view';
+import { statusMessage, statusViewKind, TITLES, type StatusViewKind } from './status-view';
 import styles from './StatusScreen.module.css';
+
+// Shown under "Volver a la tienda" while the payment is still in process.
+const STUCK_NOTICE =
+  'Si sales ahora, tu pago puede completarse igualmente. Revisa tu correo antes de intentar de nuevo.';
+
+const ICONS: Readonly<Record<StatusViewKind, ComponentType<SVGProps<SVGSVGElement>>>> = {
+  processing: Clock,
+  stuck: Clock,
+  approved: Check,
+  declined: Cross,
+  voided: Cross,
+  error: Cross,
+  unavailable: Cross,
+};
 
 // Step 4: shows the result of the payment and owns the Poll_Cycle. Every text on screen is fixed
 // Spanish copy: `statusReason` is never rendered as it comes from the server.
@@ -17,6 +35,7 @@ export function StatusScreen() {
   const cardSummary = useAppSelector((state) => state.checkout.cardSummary);
   const [cycle, setCycle] = useState(0);
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const noticeId = useId();
   const { id } = transaction;
 
   // The only owner of the AbortController. It depends on the transaction id and the cycle counter
@@ -40,11 +59,14 @@ export function StatusScreen() {
 
   const kind = statusViewKind(transaction);
   const message = statusMessage(kind, transaction.statusReason);
+  const Icon = ICONS[kind];
   const isFinal =
     kind === 'approved' || kind === 'declined' || kind === 'voided' || kind === 'error';
   const canRetryPayment = kind === 'declined' || kind === 'voided' || kind === 'error';
   const card = transaction.card ?? cardSummary;
+
   const backToStore = () => dispatch(clearCheckout());
+
   const checkAgain = () => {
     if (id === null) {
       void dispatch(retryPendingCreate());
@@ -55,19 +77,21 @@ export function StatusScreen() {
 
   return (
     <section className={styles.screen} data-variant={kind}>
-      <div className={styles.live} role="status" aria-live="polite">
-        <h1 ref={titleRef} tabIndex={-1} className={`${styles.title} ${styles[kind]}`}>
-          {TITLES[kind]}
-        </h1>
-        <p className={styles.message}>{message}</p>
+      <div className={`${styles.header} ${styles[kind]}`} role="status" aria-live="polite">
+        <Icon className={styles.icon} />
+        <div className={styles.headline}>
+          <h1 ref={titleRef} tabIndex={-1} className={styles.title}>
+            {TITLES[kind]}
+          </h1>
+          <p className={styles.message}>{message}</p>
+        </div>
       </div>
-      {kind === 'processing' ? <span className={styles.spinner} aria-hidden="true" /> : null}
       {isFinal ? (
         <dl className={styles.details}>
           {transaction.reference !== null ? (
             <div className={styles.row}>
               <dt>Referencia</dt>
-              <dd>{transaction.reference}</dd>
+              <dd className={styles.reference}>{transaction.reference}</dd>
             </div>
           ) : null}
           {transaction.amounts !== null ? (
@@ -87,32 +111,40 @@ export function StatusScreen() {
       {kind === 'approved' ? <Countdown onElapsed={backToStore} /> : null}
       <div className={styles.actions}>
         {kind === 'stuck' ? (
-          <button
-            type="button"
-            className={styles.primary}
+          <Button
+            variant="primary"
+            className={styles.action}
             disabled={transaction.pay.status === 'pending'}
             onClick={checkAgain}
           >
             Consultar de nuevo
-          </button>
+          </Button>
         ) : null}
         {canRetryPayment ? (
-          <button
-            type="button"
-            className={styles.primary}
+          <Button
+            variant="primary"
+            className={styles.action}
             onClick={() => dispatch(restartAfterResult())}
           >
             Intentar de nuevo
-          </button>
+          </Button>
         ) : null}
         {kind === 'processing' ? null : (
-          <button
-            type="button"
-            className={kind === 'approved' ? styles.primary : styles.secondary}
-            onClick={backToStore}
-          >
-            Volver a la tienda
-          </button>
+          <>
+            <Button
+              variant={kind === 'approved' || kind === 'unavailable' ? 'primary' : 'secondary'}
+              className={styles.action}
+              onClick={backToStore}
+              aria-describedby={kind === 'stuck' ? noticeId : undefined}
+            >
+              Volver a la tienda
+            </Button>
+            {kind === 'stuck' ? (
+              <p id={noticeId} className={styles.notice}>
+                {STUCK_NOTICE}
+              </p>
+            ) : null}
+          </>
         )}
       </div>
     </section>

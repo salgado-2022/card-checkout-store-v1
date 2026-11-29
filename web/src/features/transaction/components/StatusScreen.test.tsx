@@ -355,6 +355,18 @@ describe('StatusScreen: stuck polling', () => {
     expect(createKeys).toEqual([]);
   });
 
+  it('shows a notice under "Volver a la tienda" that the button describes when the payment is still in process', async () => {
+    respondWith(pending);
+    renderScreen(startOrder());
+    await elapse((MAX_POLLS - 1) * POLL_INTERVAL_MS);
+    const notice =
+      'Si sales ahora, tu pago puede completarse igualmente. Revisa tu correo antes de intentar de nuevo.';
+    expect(screen.getByText(notice)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Volver a la tienda' })).toHaveAccessibleDescription(
+      notice,
+    );
+  });
+
   it('without a transaction id "Consultar de nuevo" resends the same key once and then polls without remounting', async () => {
     const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
     respondWith(withStatus('APPROVED'));
