@@ -6,7 +6,8 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { Provider } from 'react-redux';
-import { setStep, type CheckoutStep } from '../features/checkout/checkout-slice';
+import { setStep, submitSucceeded, type CheckoutStep } from '../features/checkout/checkout-slice';
+import { productsLoaded, selectProduct } from '../features/product/product-slice';
 import { API_BASE, CATALOG } from '../features/product/product-fixtures';
 import { createAppStore, type AppStore } from './store';
 import { App } from './App';
@@ -50,6 +51,28 @@ function goTo(store: AppStore, step: CheckoutStep): void {
   });
 }
 
+// Fills the store the way a completed card submit does, so step 3 has a product to summarise.
+// submitSucceeded moves the step to 3.
+function seedSummary(store: AppStore): void {
+  act(() => {
+    store.dispatch(productsLoaded([...CATALOG]));
+    store.dispatch(selectProduct('prd-a'));
+    store.dispatch(
+      submitSucceeded({
+        cardToken: 'tok_test_fake',
+        acceptanceTokens: {
+          acceptanceToken: { token: 'acc_test_fake', permalink: 'https://legal.test/terms' },
+          acceptPersonalAuth: { token: 'auth_test_fake', permalink: 'https://legal.test/privacy' },
+        },
+        fees: { currency: 'COP', baseFeeInCents: 300000, deliveryFeeInCents: 800000 },
+        customerId: 'cus_test_fake',
+        cardSummary: { brand: 'VISA', lastFour: '4242' },
+        installments: 1,
+      }),
+    );
+  });
+}
+
 describe('App shell', () => {
   it('renders the product screen on step 1 with the Spanish title', async () => {
     renderApp();
@@ -67,28 +90,29 @@ describe('App shell', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Tienda de productos' })).toBeVisible();
   });
 
-  it('shows the placeholders for steps 3 and 4 without the product screen', () => {
+  it('shows the summary on step 3 without the product screen, and the status screen on step 4', async () => {
     const store = renderApp();
+    await screen.findByRole('button', { name: /Producto de prueba prd-a/ });
 
-    goTo(store, 3);
-    expect(screen.getByText('Resumen del pedido')).toBeVisible();
+    seedSummary(store);
+    expect(screen.getByRole('heading', { level: 1, name: 'Resumen del pedido' })).toBeVisible();
     expect(screen.queryByRole('heading', { name: 'Tienda de productos' })).toBeNull();
 
     goTo(store, 4);
-    expect(screen.getByText('Estado del pago')).toBeVisible();
+    expect(screen.getByRole('heading', { level: 1, name: 'No encontramos tu pago' })).toBeVisible();
     expect(screen.queryByText('Resumen del pedido')).toBeNull();
   });
 
-  it('moves focus to the new screen when the step changes', async () => {
+  it('moves focus to the summary title when the step changes to 3', async () => {
     const store = renderApp();
     const firstCard = await screen.findByRole('button', { name: /Producto de prueba prd-a/ });
     firstCard.focus();
     expect(firstCard).toHaveFocus();
 
-    goTo(store, 3);
+    seedSummary(store);
 
     expect(firstCard).not.toHaveFocus();
-    expect(document.querySelector('main')).toHaveFocus();
+    expect(screen.getByRole('heading', { level: 1, name: 'Resumen del pedido' })).toHaveFocus();
   });
 
   it('does not move focus on the first render', () => {
@@ -124,6 +148,22 @@ describe('App shell', () => {
 
     await screen.findByRole('button', { name: /Producto de prueba prd-a/ });
     expect(requests).toBe(2);
+  });
+
+  it('shows the card modal on step 2 and keeps focus in its first field', async () => {
+    const store = renderApp();
+    await screen.findByRole('button', { name: /Producto de prueba prd-a/ });
+    goTo(store, 2);
+    expect(screen.getByRole('dialog', { name: 'Datos de pago y entrega' })).toBeVisible();
+    expect(screen.getByLabelText('Número de tarjeta')).toHaveFocus();
+  });
+
+  it('removes the card modal when the shopper returns to step 1', async () => {
+    const store = renderApp();
+    await screen.findByRole('button', { name: /Producto de prueba prd-a/ });
+    goTo(store, 2);
+    goTo(store, 1);
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('lets the shopper select a product with the keyboard', async () => {
