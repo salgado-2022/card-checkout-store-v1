@@ -1,4 +1,4 @@
-import { combineReducers, configureStore } from '@reduxjs/toolkit';
+import { combineReducers, configureStore, type Middleware } from '@reduxjs/toolkit';
 import { checkoutReducer } from '../features/checkout/checkout-slice';
 import { productReducer } from '../features/product/product-slice';
 import { transactionReducer } from '../features/transaction/transaction-slice';
@@ -24,14 +24,21 @@ export type ThunkExtraArgument = AppConfig | undefined;
 
 // A factory keeps each test on its own store. `main.tsx` builds the app store from the restored
 // snapshot and the validated config, so the first render already shows the resumed step.
-export function createAppStore(preloadedState?: Partial<PersistableState>, config?: AppConfig) {
+// `extraMiddleware` runs after the persistence middleware. Tests use it to record dispatched actions.
+export function createAppStore(
+  preloadedState?: Partial<PersistableState>,
+  config?: AppConfig,
+  extraMiddleware: readonly Middleware[] = [],
+) {
   return configureStore({
     reducer: rootReducer,
     preloadedState,
+    // Redux DevTools only in development: production never exposes the state to an extension.
+    devTools: import.meta.env.DEV === true,
     middleware: (getDefaultMiddleware) =>
-      getDefaultMiddleware({ thunk: { extraArgument: config as ThunkExtraArgument } }).concat(
-        createPersistenceMiddleware(getBrowserStorage()),
-      ),
+      getDefaultMiddleware({ thunk: { extraArgument: config as ThunkExtraArgument } })
+        .concat(createPersistenceMiddleware(getBrowserStorage()))
+        .concat(extraMiddleware),
   });
 }
 
