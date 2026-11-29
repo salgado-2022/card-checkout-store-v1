@@ -1,0 +1,42 @@
+/* Design tokens. Imported once from main.tsx so the document has exactly one :root block. */
+:root {
+  --color-bg: #ffffff;
+  --color-surface: #f4f4f5;
+  --color-text: #18181b;
+  --color-text-muted: #52525b;
+  --color-primary: #0f766e;
+  --color-primary-contrast: #ffffff;
+  --color-danger: #b91c1c;
+  --color-success: #15803d;
+  --color-border: #d4d4d8;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  --radius-sm: 6px;
+  --radius-md: 12px;
+
+  --touch-target: 44px;
+  --motion-duration: 240ms;
+}
+
+/* Users who prefer reduced motion get no transitions or animations. Components read
+   --motion-duration, and the universal rule covers any transition or animation that does not. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-duration: 0ms;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
