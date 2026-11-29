@@ -1,18 +1,32 @@
-/* Placeholder bars inside a card. The card box itself comes from ProductCard.module.css. */
+/* Placeholder blocks inside a card. The card, image and body boxes come from ProductCard.module.css.
+   Heights match the final text: name line, price line (--font-size-xl) and meta line. */
+.image {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  background-color: var(--color-surface-hover);
+}
+
 .bar {
   display: block;
-  height: 1rem;
   border-radius: var(--radius-sm);
-  background-color: var(--color-surface);
+  background-color: var(--color-surface-hover);
   animation: pulse 1.2s ease-in-out infinite;
 }
 
-.barWide {
+.name {
   width: 80%;
+  height: var(--font-size-base);
 }
 
-.barShort {
+.price {
   width: 45%;
+  height: var(--font-size-xl);
+}
+
+.meta {
+  width: 60%;
+  height: var(--font-size-sm);
 }
 
 .srOnly {

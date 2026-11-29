@@ -115,6 +115,14 @@ describe('App shell', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Resumen del pedido' })).toHaveFocus();
   });
 
+  it('shows the store name in the app bar above the page', async () => {
+    renderApp();
+    const banner = screen.getByRole('banner');
+    expect(banner).toHaveTextContent('Tienda');
+    expect(banner.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getByRole('main')).not.toContainElement(banner);
+    await screen.findByRole('button', { name: /Producto de prueba prd-a/ });
+  });
   it('does not move focus on the first render', () => {
     renderApp();
 

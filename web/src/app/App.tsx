@@ -5,6 +5,7 @@ import { SummaryScreen } from '../features/checkout/components/SummaryScreen';
 import { ProductScreen } from '../features/product/components/ProductScreen';
 import { StatusScreen } from '../features/transaction/components/StatusScreen';
 import { payTransaction } from '../features/transaction/transaction-thunks';
+import { StoreMark } from '../shared/ui/StoreMark';
 import { useAppDispatch, useAppSelector } from './hooks';
 import styles from './App.module.css';
 
@@ -55,9 +56,17 @@ export function App() {
   }, [step]);
 
   return (
-    <main ref={mainRef} tabIndex={-1} className={styles.page}>
-      <ScreenForStep step={step} />
-      {step === 2 ? <CardModal /> : null}
-    </main>
+    <div className={styles.shell}>
+      <header className={styles.header}>
+        <div className={styles.brand}>
+          <StoreMark className={styles.brandMark} />
+          <span className={styles.brandName}>Tienda</span>
+        </div>
+      </header>
+      <main ref={mainRef} tabIndex={-1} className={styles.page}>
+        <ScreenForStep step={step} />
+        {step === 2 ? <CardModal /> : null}
+      </main>
+    </div>
   );
 }

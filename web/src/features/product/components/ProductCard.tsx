@@ -12,7 +12,8 @@ export interface ProductCardProps {
   readonly onSelect: (productId: string) => void;
 }
 
-// A product with no stock is shown as "Agotado" and its button is disabled, so it cannot be selected.
+// A product with no stock is shown as "Agotado" over its image and its button is disabled, so it
+// cannot be selected. The price sits in the footer, pinned to the bottom edge of every card.
 export function ProductCard({ product, lazyImage, locked, onSelect }: ProductCardProps) {
   const soldOut = product.stock === 0;
   return (
@@ -24,7 +25,7 @@ export function ProductCard({ product, lazyImage, locked, onSelect }: ProductCar
     >
       <span className={styles.media}>
         <img
-          className={styles.image}
+          className={soldOut ? `${styles.image} ${styles.imageSoldOut}` : styles.image}
           src={product.imageUrl}
           alt={product.name}
           width={PRODUCT_IMAGE_WIDTH}
@@ -32,15 +33,14 @@ export function ProductCard({ product, lazyImage, locked, onSelect }: ProductCar
           loading={lazyImage ? 'lazy' : 'eager'}
           decoding="async"
         />
+        {soldOut ? <span className={styles.badge}>Agotado</span> : null}
       </span>
       <span className={styles.body}>
         <span className={styles.name}>{product.name}</span>
-        <span className={styles.price}>{formatCop(product.priceInCents)}</span>
-        {soldOut ? (
-          <span className={styles.soldOut}>Agotado</span>
-        ) : (
-          <span className={styles.meta}>Disponibles: {product.stock}</span>
-        )}
+        <span className={styles.footer}>
+          <span className={styles.price}>{formatCop(product.priceInCents)}</span>
+          {soldOut ? null : <span className={styles.meta}>Disponibles: {product.stock}</span>}
+        </span>
       </span>
     </button>
   );
