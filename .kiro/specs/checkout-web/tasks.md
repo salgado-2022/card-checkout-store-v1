@@ -271,27 +271,27 @@ Rules that apply to every task:
     - Agents do none of this: no commit, push, terraform, AWS credentials or real provider keys.
 
 - [ ] 3. Branch `feat/web-polish`: responsive, accessibility, multi-browser and README
-  - [ ] 3.1 Responsive pass from 320 to 1440 px
+  - [x] 3.1 Responsive pass from 320 to 1440 px
     - Review every screen and the modal at 320, 375, 768, 1024 and 1440 px and fix overflow: grid and flexbox in the CSS Modules, fluid product images with the `width`/`height` aspect ratio preserved, long words and the masked card wrapping, modal full width below 600 px.
     - Add a Jest test that renders each step and asserts no fixed pixel width greater than 320 px is applied to the main containers, plus reduced-motion and 44 px touch-target class checks where jsdom can see them.
     - _Requirements: 15.1, 15.2, 15.7, 5.5_
 
-  - [ ] 3.2 Accessibility pass
+  - [x] 3.2 Accessibility pass
     - Verify and fix: visible focus on every interactive element, touch targets of at least 44 by 44 px, contrast of at least 4.5:1 in the token palette, labels and `aria-describedby` for field errors, `role="dialog"` with `aria-modal` and an accessible name on the modal, `aria-live` for the status and countdown, focus order on every step change, `alt` text on images.
     - Add RTL tests for roles, names, live regions and focus order.
     - _Requirements: 15.2, 15.3, 15.4, 3.4, 5.6, 5.7, 5.8, 6.12, 11.2_
 
-  - [ ] 3.3 Multi-browser fixes
+  - [x] 3.3 Multi-browser fixes
     - Check the CSS and the markup for differences in current Chrome, Firefox, Safari (WebKit) and mobile browsers: `inputmode` and autofill attributes, `100dvh` with a `100vh` fallback, `:focus-visible`, scroll lock on iOS, `gap` in flexbox, `color-scheme`. Set `browserslist` and keep Vite's default build target so the output stays free of inline styles and scripts.
     - Re-run the CSP dist scan after any CSS or config change.
     - _Requirements: 15.1, 15.3, 15.5, 15.6, 5.4_
 
-  - [ ] 3.4 Write the README web section
+  - [x] 3.4 Write the README web section
     - Add a "Web" section to `README.md` in English: structure of `web/src`, the five screens and the step state model, persistence rules (whitelist, `checkout:v1`, 24 h expiry, step 3 restored as step 2), tokenization (browser to payment provider with the public key only), idempotency and retry behavior, polling rules, the image script (`npx tsx` or `ts-node` run by hand, 150 KB budget, committed output), CSP rules, environment variables (`VITE_API_BASE`, `VITE_PAYMENT_API_URL`, `VITE_PAYMENT_PUBLIC_KEY`, public values only), and the commands for lint, typecheck, tests with coverage and build.
     - Use the generic word `payment`; add no provider link and no real key.
     - _Requirements: 4.7, 8.2, 8.5, 10.2, 11.2, 13.2, 15.5, 16.4, 16.8_
 
-  - [ ] 3.5 Checkpoint - branch 3 quality gate
+  - [x] 3.5 Checkpoint - branch 3 quality gate
     - Inside `web/` run `npm run lint`, `npx tsc --noEmit`, `npm test -- --coverage` (global threshold 80 for statements, branches, functions and lines) and `npm run build`.
     - Scan `web/dist` for `data:image`, inline `<script>` and inline `<style>`.
     - From the repository root run `bash scripts/check-forbidden-words.sh`; it must report nothing.
