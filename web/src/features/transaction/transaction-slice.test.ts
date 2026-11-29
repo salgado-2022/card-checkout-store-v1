@@ -165,6 +165,11 @@ describe('transaction slice', () => {
     expect(state).toMatchObject({ pollState: 'settled', status: 'APPROVED', statusReason: null });
   });
 
+  it('a poll detail also fills the reference, so a reloaded session can show it', () => {
+    const reloaded: TransactionState = { ...initialTransactionState, id: 'txn_test_fake' };
+    const state = transactionReducer(reloaded, pollSettled({ outcome: 'final', detail: approved }));
+    expect(state).toMatchObject({ reference: 'ORD-TEST', amounts, card: approved.card });
+  });
   it('pollSettled maps stuck and not-found outcomes without detail', () => {
     expect(transactionReducer(busyState(), pollSettled({ outcome: 'stuck' })).pollState).toBe(
       'stuck',

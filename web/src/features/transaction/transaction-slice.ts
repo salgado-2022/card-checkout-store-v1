@@ -74,6 +74,7 @@ function applyDetail(
   if (!detail) {
     return;
   }
+  state.reference = detail.reference;
   state.status = detail.status;
   state.statusReason = detail.statusReason ?? null;
   state.amounts = detail.amounts;
