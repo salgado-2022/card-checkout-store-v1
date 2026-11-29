@@ -1,7 +1,11 @@
 import { useEffect, useRef } from 'react';
 import type { CheckoutStep } from '../features/checkout/checkout-slice';
+import { CardModal } from '../features/checkout/components/CardModal';
+import { SummaryScreen } from '../features/checkout/components/SummaryScreen';
 import { ProductScreen } from '../features/product/components/ProductScreen';
-import { useAppSelector } from './hooks';
+import { StatusScreen } from '../features/transaction/components/StatusScreen';
+import { payTransaction } from '../features/transaction/transaction-thunks';
+import { useAppDispatch, useAppSelector } from './hooks';
 import styles from './App.module.css';
 
 const FOCUSABLE =
@@ -9,29 +13,39 @@ const FOCUSABLE =
 
 // The step is the only source of navigation. The URL stays at `/` on every step.
 function ScreenForStep({ step }: { readonly step: CheckoutStep }) {
+  const dispatch = useAppDispatch();
   switch (step) {
     case 1:
     case 2:
       return <ProductScreen />;
     case 3:
-      return <p className={styles.placeholder}>Resumen del pedido</p>;
+      return <SummaryScreen onPay={() => void dispatch(payTransaction())} />;
     case 4:
-      return <p className={styles.placeholder}>Estado del pago</p>;
+      return <StatusScreen />;
   }
 }
 
 // Moves focus to the first interactive element of the new screen whenever the step changes.
-// The first render does not move focus.
+// The first render does not move focus. Step 2 is the card modal, which moves focus itself, and
+// returning from step 2 to step 1 gives focus back to the element that opened the modal. Steps 3
+// (SummaryScreen) and 4 (StatusScreen) move focus to their own title, so this effect leaves them alone.
 export function App() {
   const step = useAppSelector((state) => state.checkout.step);
   const mainRef = useRef<HTMLElement>(null);
   const previousStep = useRef(step);
 
   useEffect(() => {
-    if (previousStep.current === step) {
+    const previous = previousStep.current;
+    previousStep.current = step;
+    if (
+      previous === step ||
+      step === 2 ||
+      step === 3 ||
+      step === 4 ||
+      (previous === 2 && step === 1)
+    ) {
       return;
     }
-    previousStep.current = step;
     const main = mainRef.current;
     if (main === null) {
       return;
@@ -43,6 +57,7 @@ export function App() {
   return (
     <main ref={mainRef} tabIndex={-1} className={styles.page}>
       <ScreenForStep step={step} />
+      {step === 2 ? <CardModal /> : null}
     </main>
   );
 }
