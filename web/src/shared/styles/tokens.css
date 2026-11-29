@@ -1,30 +1,86 @@
-/* Design tokens. Imported once from main.tsx so the document has exactly one :root block. */
+/* Design tokens. Imported once from main.tsx so the document has exactly one :root block.
+   Contrast ratios (WCAG 2.x) are checked against the surface each token is meant for. */
 :root {
+  /* The app is light only. Declaring it stops dark-mode browsers from repainting inputs, the
+     scrollbar and form controls with dark colors that the palette does not check. */
+  color-scheme: light;
+  /* Colors: surfaces. --color-bg is the white card, input and modal background (7:1+ with text).
+     --color-page-bg is the light page behind the cards. --color-surface is the muted panel. */
   --color-bg: #ffffff;
+  --color-page-bg: #eef3f2;
   --color-surface: #f4f4f5;
+  --color-surface-hover: #e4e4e7;
+  --color-surface-disabled: #e4e4e7;
+
+  /* Colors: text. --color-text-muted is 6.9:1 on --color-page-bg and 7.7:1 on white. */
   --color-text: #18181b;
   --color-text-muted: #52525b;
-  --color-primary: #0f766e;
-  --color-primary-contrast: #ffffff;
-  --color-danger: #b91c1c;
-  --color-success: #15803d;
-  --color-border: #d4d4d8;
+  /* Disabled text is 4.98:1 on --color-surface-disabled, so it passes AA without relying on the
+     WCAG exemption for inactive controls. */
+  --color-text-disabled: #5f5f68;
 
+  /* Colors: brand and actions. Primary text on white is 5.47:1; primary-contrast on primary is 5.47:1. */
+  --color-primary: #0f766e;
+  --color-primary-hover: #115e59;
+  --color-primary-contrast: #ffffff;
+  --color-focus: #0f766e;
+
+  /* Colors: status. Danger on white is 6.47:1; success on white is 5.02:1. */
+  --color-danger: #b91c1c;
+  --color-danger-bg: #fef2f2;
+  --color-success: #15803d;
+
+  /* Colors: borders. --color-border is decorative; --color-border-strong (4.83:1 on white)
+     is the input outline, which WCAG 1.4.11 requires at 3:1 or more. */
+  --color-border: #d4d4d8;
+  --color-border-strong: #71717a;
+
+  /* Typography. */
+  --font-family-base:
+    system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-size-xs: 0.75rem;
+  --font-size-sm: 0.875rem;
+  --font-size-base: 1rem;
+  --font-size-lg: 1.125rem;
+  --font-size-xl: 1.375rem;
+  --font-size-2xl: 1.75rem;
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+  --line-height-tight: 1.25;
+  --line-height-base: 1.5;
+
+  /* Spacing. */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
+  --space-5: 20px;
   --space-6: 24px;
   --space-8: 32px;
 
+  /* Radius. */
   --radius-sm: 6px;
   --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
 
+  /* Elevation. */
+  --shadow-sm: 0 1px 2px rgb(24 24 27 / 0.08);
+  --shadow-md: 0 4px 12px rgb(24 24 27 / 0.1);
+  --shadow-lg: 0 12px 32px rgb(24 24 27 / 0.16);
+
+  /* Focus ring. Drawn as an outline so it stays visible in forced-colors mode. */
+  --focus-ring-width: 3px;
+  --focus-ring-offset: 2px;
+
+  /* Layout and motion. */
   --touch-target: 44px;
+  --content-max-width: 1200px;
   --motion-duration: 240ms;
   --duration-sheet: 250ms;
 }
-
 /* Users who prefer reduced motion get no transitions or animations. Components read
    --motion-duration, and the universal rule covers any transition or animation that does not. */
 @media (prefers-reduced-motion: reduce) {
@@ -32,7 +88,6 @@
     --motion-duration: 0ms;
     --duration-sheet: 0ms;
   }
-
   *,
   *::before,
   *::after {

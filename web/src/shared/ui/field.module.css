@@ -1,0 +1,71 @@
+/* Shared input, select and error classes. Screens apply them to native form controls.
+   Exported names: label, input, select, invalid, errorText, hint. */
+.label {
+  display: block;
+  margin-bottom: var(--space-1);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text);
+}
+
+.input,
+.select {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--touch-target);
+  padding: var(--space-2) var(--space-3);
+  border: 2px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-bg);
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: var(--font-size-base);
+  line-height: var(--line-height-base);
+  transition: border-color var(--motion-duration) ease;
+}
+
+.input::placeholder {
+  color: var(--color-text-muted);
+  opacity: 1;
+}
+
+.input:focus-visible,
+.select:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: 0;
+  border-color: var(--color-focus);
+}
+
+.input:disabled,
+.select:disabled {
+  background-color: var(--color-surface-disabled);
+  border-color: var(--color-border);
+  color: var(--color-text-disabled);
+  cursor: not-allowed;
+}
+
+.invalid,
+.invalid:focus-visible {
+  border-color: var(--color-danger);
+}
+
+.invalid:focus-visible {
+  outline-color: var(--color-danger);
+}
+
+.errorText {
+  display: block;
+  margin-top: var(--space-1);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-base);
+  color: var(--color-danger);
+  overflow-wrap: anywhere;
+}
+
+.hint {
+  display: block;
+  margin-top: var(--space-1);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}

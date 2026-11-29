@@ -6,6 +6,13 @@
   "engines": {
     "node": ">=22 <23"
   },
+  "browserslist": [
+    "last 2 Chrome versions",
+    "last 2 Firefox versions",
+    "last 2 Safari versions",
+    "last 2 iOS versions",
+    "last 2 Edge versions"
+  ],
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
