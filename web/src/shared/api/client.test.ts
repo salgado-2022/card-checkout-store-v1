@@ -7,6 +7,7 @@ import { err, ok } from 'neverthrow';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { apiRequest } from './client';
+import { REQUEST_TIMEOUT_MS } from './request-signal';
 
 type ViteEnvGlobal = { __VITE_ENV__?: Record<string, string> };
 
@@ -151,5 +152,64 @@ describe('apiRequest', () => {
       expect.objectContaining({ method: 'GET' }),
     );
     expect(result).toEqual(ok({ status: 'ok' }));
+  });
+
+  it.each([[undefined], [''], ['   ']])(
+    'falls back to /api/v1 when VITE_API_BASE is %p',
+    async (value) => {
+      setApiBase(value);
+      const fetchSpy = jest
+        .spyOn(globalThis, 'fetch')
+        .mockResolvedValue(HttpResponse.json({ status: 'ok' }));
+
+      await apiRequest('/health');
+
+      expect(fetchSpy).toHaveBeenCalledWith('/api/v1/health', expect.anything());
+    },
+  );
+
+  describe('timeout and caller cancellation', () => {
+    // Stands in for AbortSignal.timeout: the signal aborts after `ms` with a TimeoutError reason.
+    const abortAfter = (ms: number, name: string): AbortSignal => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(new DOMException('The operation timed out.', name)), ms);
+      return controller.signal;
+    };
+
+    it('uses a 15 second timeout signal on every request', async () => {
+      const timeoutSpy = jest
+        .spyOn(AbortSignal, 'timeout')
+        .mockImplementation(() => abortAfter(10, 'TimeoutError'));
+      server.use(http.get(`${API_BASE}/fees`, () => HttpResponse.json({ baseFeeInCents: 1 })));
+
+      await apiRequest('/fees');
+
+      expect(timeoutSpy).toHaveBeenCalledWith(REQUEST_TIMEOUT_MS);
+    });
+
+    it('maps a request that outlives the timeout to a network Err', async () => {
+      jest.spyOn(AbortSignal, 'timeout').mockImplementation(() => abortAfter(10, 'TimeoutError'));
+      server.use(http.get(`${API_BASE}/products`, () => new Promise(() => undefined)));
+
+      const result = await apiRequest('/products');
+
+      expect(result).toEqual(err({ kind: 'network' }));
+    });
+
+    it('maps a caller abort to a network Err', async () => {
+      const caller = new AbortController();
+      server.use(http.get(`${API_BASE}/products`, () => new Promise(() => undefined)));
+      setTimeout(() => caller.abort(), 10);
+
+      const result = await apiRequest('/products', { signal: caller.signal });
+
+      expect(result).toEqual(err({ kind: 'network' }));
+    });
+
+    it('returns a network Err when the caller signal is already aborted', async () => {
+      const result = await apiRequest('/products', { signal: AbortSignal.abort() });
+
+      expect(result).toEqual(err({ kind: 'network' }));
+    });
   });
 });
