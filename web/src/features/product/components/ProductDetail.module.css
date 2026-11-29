@@ -1,7 +1,12 @@
-/* One column on a phone. From 40 rem up, the image and the purchase panel sit side by side. */
+/* One column on a phone (back link, image, purchase panel). From 40 rem up, the back link spans
+   the full width and the image and the purchase panel sit side by side, vertically centered. */
 .detail {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    'back'
+    'media'
+    'info';
   gap: var(--space-4);
   min-width: 0;
 }
@@ -9,11 +14,16 @@
 @media (min-width: 40rem) {
   .detail {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: start;
+    grid-template-areas:
+      'back back'
+      'media info';
+    align-items: center;
+    column-gap: var(--space-8);
   }
 }
 
 .media {
+  grid-area: media;
   margin: 0;
   width: 100%;
   aspect-ratio: 1 / 1;
@@ -30,6 +40,7 @@
 }
 
 .info {
+  grid-area: info;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -106,7 +117,9 @@
 }
 
 .back {
-  align-self: flex-start;
+  grid-area: back;
+  justify-self: start;
+  align-self: start;
   min-height: var(--touch-target);
   padding: var(--space-2) var(--space-3);
   font: inherit;
