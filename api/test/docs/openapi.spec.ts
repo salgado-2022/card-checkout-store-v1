@@ -3,8 +3,10 @@ import { join, resolve } from 'node:path';
 import {
   OPENAPI_OUTPUT_PATH,
   PLACEHOLDER_ORIGIN_VERIFY_VALUE,
+  errorCodesFor,
   renderOpenApiJson,
 } from '../../scripts/generate-openapi';
+import { ERROR_CATALOG, type ErrorCode } from '../../src/infrastructure/http/error-catalog';
 
 // Each render builds the Nest module graph, which takes a few seconds on CI runners.
 const RENDER_TIMEOUT_MS = 60_000;
@@ -113,6 +115,62 @@ describe('OpenAPI document generation', () => {
         PAYMENT_PROVIDER_ERROR: { status: 502 },
       },
     });
+  });
+
+  it('gives every error response examples whose code and status match that response', () => {
+    let checked = 0;
+    for (const [path, operations] of Object.entries(document.paths)) {
+      for (const [method, operation] of Object.entries(operations)) {
+        for (const [status, response] of Object.entries(operation.responses)) {
+          const json = (
+            response as {
+              content?: Record<
+                string,
+                { schema?: { $ref?: string }; examples?: Record<string, { value: unknown }> }
+              >;
+            }
+          ).content?.['application/json'];
+          if (json?.schema?.$ref !== '#/components/schemas/ErrorEnvelope') continue;
+          const examples = Object.entries(json.examples ?? {});
+          expect({ at: `${method} ${path} ${status}`, empty: examples.length === 0 }).toEqual({
+            at: `${method} ${path} ${status}`,
+            empty: false,
+          });
+          for (const [name, example] of examples) {
+            const code = name as ErrorCode;
+            expect(example.value).toEqual({
+              statusCode: Number(status),
+              code,
+              message: ERROR_CATALOG[code].message,
+              details: expect.any(Array) as string[],
+            });
+          }
+          checked += 1;
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(20);
+  });
+
+  it('lists both codes when one status covers two errors', () => {
+    const json = (
+      document.paths['/api/v1/transactions']?.post?.responses['404'] as {
+        content: Record<string, { examples: Record<string, unknown> }>;
+      }
+    ).content['application/json'];
+    expect(Object.keys(json?.examples ?? {})).toEqual(['CUSTOMER_NOT_FOUND', 'PRODUCT_NOT_FOUND']);
+  });
+
+  it('reads only catalog codes with the response status from a description', () => {
+    expect(errorCodesFor('404', 'PRODUCT_NOT_FOUND or CUSTOMER_NOT_FOUND')).toEqual([
+      'PRODUCT_NOT_FOUND',
+      'CUSTOMER_NOT_FOUND',
+    ]);
+    expect(errorCodesFor('429', 'PRODUCT_NOT_FOUND')).toEqual([]);
+    expect(
+      errorCodesFor('502', 'PAYMENT_PROVIDER_ERROR. The payment provider rejected it.'),
+    ).toEqual(['PAYMENT_PROVIDER_ERROR']);
+    expect(errorCodesFor('400', 'Nothing here')).toEqual([]);
   });
 
   it('holds no credential-like value and no generator placeholder', () => {

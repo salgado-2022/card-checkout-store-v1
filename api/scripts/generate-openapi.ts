@@ -110,8 +110,59 @@ function errorEnvelopeSchema(): JsonObject {
   };
 }
 
+// Details shown in the examples. Every other code is documented with an empty list.
+const EXAMPLE_DETAILS: Partial<Record<ErrorCode, string[]>> = {
+  VALIDATION_ERROR: ['quantity: max'],
+};
+
+// Catalog codes named in a response description whose status matches the response status, in the
+// order they appear. The descriptions read like "PRODUCT_NOT_FOUND or CUSTOMER_NOT_FOUND".
+export function errorCodesFor(status: string, description: string): ErrorCode[] {
+  const named: string[] = description.match(/\b[A-Z][A-Z_]+[A-Z]\b/g) ?? [];
+  const isCode = (word: string): word is ErrorCode => Object.hasOwn(ERROR_CATALOG, word);
+  return named.filter(isCode).filter((code) => String(ERROR_CATALOG[code].status) === status);
+}
+
+function errorExamples(codes: readonly ErrorCode[]): JsonObject {
+  const examples: JsonObject = {};
+  for (const code of codes) {
+    const { status, message } = ERROR_CATALOG[code];
+    examples[code] = {
+      summary: code,
+      value: { statusCode: status, code, message, details: EXAMPLE_DETAILS[code] ?? [] },
+    };
+  }
+  return examples;
+}
+
+// Gives every error response its own examples, built from the codes its description names. Without
+// them Swagger UI shows the schema-level example (a 404) under every 4xx and 5xx. A response that
+// names no code with its own status fails the generation, so a wrong description cannot ship.
+function withErrorExamples(document: JsonObject): void {
+  for (const [path, operations] of Object.entries(document.paths as JsonObject)) {
+    for (const [method, operation] of Object.entries(operations as JsonObject)) {
+      const responses = ((operation as JsonObject).responses ?? {}) as JsonObject;
+      for (const [status, response] of Object.entries(responses)) {
+        const body = response as JsonObject;
+        const json = (body.content as JsonObject | undefined)?.['application/json'] as
+          JsonObject | undefined;
+        const schema = json?.schema as JsonObject | undefined;
+        if (json === undefined || schema?.$ref !== ERROR_ENVELOPE_DTO_REF) {
+          continue;
+        }
+        const codes = errorCodesFor(status, String(body.description ?? ''));
+        if (codes.length === 0) {
+          throw new Error(`openapi: ${method.toUpperCase()} ${path} ${status} names no error code`);
+        }
+        json.examples = errorExamples(codes);
+      }
+    }
+  }
+}
+
 // The Error_Envelope schema is the catalog's body shape. Every `$ref` to the DTO is redirected to it.
 function withErrorEnvelope(document: JsonObject): JsonObject {
+  withErrorExamples(document);
   const components = document.components as JsonObject;
   const schemas = components.schemas as JsonObject;
   delete schemas[ERROR_ENVELOPE_DTO_SCHEMA];

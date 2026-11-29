@@ -12,7 +12,7 @@ export class TransactionDetailResponseDto {
 
   @ApiProperty({
     enum: ['PENDING', 'APPROVED', 'DECLINED', 'VOIDED', 'ERROR'],
-    example: 'PENDING',
+    example: 'DECLINED',
   })
   status!: string;
 
